@@ -232,3 +232,11 @@ Encrypted database licensing requires Android 12+ for AndroidKeyStore ECDH key a
 ## OpenRouter online option (1.3.0)
 
 Local inference remains default. Explicit online selection sends scoped online messages and, only with a separate sharing opt-in, retrieved database excerpts. Unlocked encrypted database text is plaintext when sent; its access licence does not authorize cloud disclosure. The API secret uses Android Keystore AES-GCM and excluded private preferences. HTTPS origin is fixed, redirects are rejected, response errors are sanitized, and request text/headers are never logged. No automatic retries or local/online fallback. See OPENROUTER.md.
+
+## File sorter
+
+A validated pack declares the shared files.review tool. The app supplies compiled scope checks and widgets; pack IDs and text do not grant authority. Downloads is the default source. A granted internal-storage subfolder can be chosen explicitly. Sorted scopes review PDFs recursively in place; ordinary sources organise approved loose files into Sorted/category directories.
+
+All eligible PDFs are reviewed locally, including readable-looking filenames, with automatic offline OCR where needed. Processing is sequential, bounded and cancellable with thermal/battery safeguards. Progress and checkpoints are separate per chat and source; new chats inherit no old decisions. Checkpoints never store extracted pages or execution approval.
+
+Only one-use Confirm executes checked proposals, after inventory, SHA-256, permission and collision checks. Links, traversal, unsupported parents, intentional overwrite, deletion and copy/delete fallbacks are refused. Concurrent external writes can still race Android file APIs; no atomic no-overwrite, rollback or uninterrupted background completion is claimed. See [current limits](PACK_CONTAINERS.md).

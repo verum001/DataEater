@@ -107,6 +107,15 @@ class SessionController(
         return commit(updated)
     }
 
+    /** Select a pack and append its start message without replacing the conversation. */
+    fun activatePack(fingerprint: String, useDatabase: Boolean, message: ChatMessage): Session? {
+        require(Regex("[0-9a-f]{64}").matches(fingerprint))
+        val current = active ?: return null
+        val updated = current.copy(moduleFingerprint = fingerprint, useDatabase = useDatabase).withMessage(message, now())
+        if (!repository.save(updated)) return null
+        return commit(updated, persist = false)
+    }
+
     /**
      * Replaces the message with [messageId] — used while an answer is still
      * arriving.
@@ -151,11 +160,13 @@ class SessionController(
         useDatabase: Boolean? = active?.useDatabase ?: true,
         preferGpu: Boolean? = active?.preferGpu ?: true,
         persist: Boolean = true,
+        moduleFingerprint: String? = active?.moduleFingerprint,
     ): Session? {
         val current = active ?: return null
         return commit(
             current.copy(
                 modelName = modelName,
+                moduleFingerprint = moduleFingerprint,
                 databaseName = databaseName ?: current.databaseName,
                 useDatabase = useDatabase ?: current.useDatabase,
                 preferGpu = preferGpu ?: current.preferGpu,

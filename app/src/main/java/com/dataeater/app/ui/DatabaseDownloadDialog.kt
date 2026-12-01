@@ -17,16 +17,15 @@ import com.dataeater.app.data.*
 fun DatabaseDownloadDialog(catalog: DatabaseDownloads.CatalogState, download: DatabaseDownloads.State,
     files: List<DatabaseFiles.DatabaseFile>, storage: Boolean, onRefresh: () -> Unit,
     onDownload: (DatabaseCatalog.Entry) -> Unit, onCancel: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Download databases") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Download packs") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Download once, search offline. Latest published versions from DataEater-Databases.")
             if (catalog.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (catalog.error.isNotBlank()) Text(catalog.error)
-            if (!catalog.loading && catalog.error.isBlank() && catalog.entries.isEmpty()) Text("No databases are published yet.")
+            if (!catalog.loading && catalog.error.isBlank() && catalog.entries.isEmpty()) Text("No packs are published yet.")
             for (entry in catalog.entries) {
                 val selected = download.databaseId == entry.id
                 val installed = files.any { it.file.name == entry.fileName }
-                Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                Text("${entry.name}", style = MaterialTheme.typography.titleMedium)
                 Text("${entry.version} · ${entry.bytes / 1024} KB", style = MaterialTheme.typography.bodySmall)
                 key(entry.id) {
                     var expanded by rememberSaveable { mutableStateOf(false) }

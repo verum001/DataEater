@@ -1,11 +1,9 @@
-# Database downloads
+# Download packs
 
-In Settings, expand Database Selection and tap Download databases. This opens a scrollable catalogue from catalog.json in verum001/DataEater-Databases. Maintainers update it alongside published releases; it avoids the GitHub API rate limit. It offers the newest non-draft, non-prerelease asset for each database filename, ordered by publication date. Refresh checks for newly published catalogue versions. A previously verified catalogue is retained if a refresh fails. Only .dataeater assets with a SHA-256 digest and an allowed repository download address are accepted.
+Open **Settings → Pack settings → Download pack**. File sorter is included for local installation; Browse online catalogue lists published `.dataeater` packs from [DataEater-Packs](https://github.com/verum001/DataEater-Packs).
 
-Android manages transfers in the background. The app retains the transfer identity across restarts. Before installing, it checks the downloaded size, SHA-256 digest, package format and contents. It writes into a temporary file and publishes a complete verified database in the DataEater folder. Existing files are preserved, and versioned filenames allow older database versions to remain available. Downloaded bytes do not authenticate a publisher independently of GitHub.
+`catalog.json` records releases, exact byte sizes and SHA-256 digests. The newest non-draft/non-prerelease version per filename is offered. Descriptions expand on demand. Downloading requires internet and storage access; installed packs work locally.
 
-No chats, documents, device request codes or vault keys are transmitted when loading the catalogue or downloading a database. Public GitHub requests and downloads expose ordinary connection metadata. Source manuals retain their original terms.
+Downloads are staged beside their destination, checked against size/digest and the appropriate pack/database reader, then published. Existing filenames are not intentionally replaced. Legacy repository release addresses remain accepted for cached downloads after the repository rename. Originals and private keys are never sent with a download.
 
-If storage access is requested, grant it and return to DataEater; the selected download starts automatically. Download buttons wait while the catalogue refreshes.
-
-Descriptions are collapsed initially. Show description opens the full text for that database; Hide description collapses it. Version, size and transfer controls remain visible.
+Maintainers publish versioned release assets and refresh `catalog.json` from their final GitHub metadata. Keep prior versions and source terms. Do not upload original PDFs or private materials.

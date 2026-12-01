@@ -8,7 +8,7 @@ Open **Settings → Database settings → Create database**. Building and encryp
 2. Turn **Encrypt** on for a private database, or leave it off for an open database.
 3. Turn **Optimise with LLM** on to prepare a review ZIP, or leave it off to build directly.
 4. For scanned PDFs, optionally enable **Read scanned PDFs (OCR)** and choose English, Russian or both.
-5. Tap **Create**. The full-screen status explains that the result is saved in `/sdcard/DataEater_beta`. Tap **Continue in background** to leave the progress screen.
+5. Tap **Create**. The full-screen status explains that the result is saved in `/sdcard/DataEater`. Tap **Continue in background** to leave the progress screen.
 
 The progress bar indicates work rather than a percentage. Cancel stops at a safe checkpoint; complex PDF pages may take time before cancellation is acknowledged. Existing files are preserved. Preparation continues while the activity is closed, but does not automatically restart after Android terminates the process.
 

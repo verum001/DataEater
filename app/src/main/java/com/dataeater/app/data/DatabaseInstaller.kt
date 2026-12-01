@@ -46,8 +46,12 @@ object DatabaseInstaller {
             }
             val actual = hash.digest().joinToString("") { "%02x".format(it) }
             if (copied != entry.bytes || actual != entry.sha256) throw IOException("Database verification failed")
-            val opened = DatabaseReader.openFile(temporary)
-            require(opened.manifest.encryption == "none" && opened.chunks.isNotEmpty()) { "Not an open database" }
+            if (com.dataeater.app.modules.PackContainers.isAction(temporary)) {
+                com.dataeater.app.modules.PackContainers.read(temporary)
+            } else {
+                val opened = DatabaseReader.openFile(temporary)
+                require(opened.manifest.encryption == "none" && opened.chunks.isNotEmpty()) { "Not an open database" }
+            }
             if (cancelled()) throw InterruptedException()
             publish {
                 if (target.exists()) throw IOException("Database already exists")

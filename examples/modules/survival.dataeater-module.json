@@ -1,0 +1,10 @@
+{
+  "format": "dataeater-module",
+  "format_version": 1,
+  "id": "example.survival",
+  "name": "Survival database module",
+  "description": "Document answers from the installed survival database.",
+  "type": "knowledge",
+  "instructions": "Answer from the supplied reference passages. Preserve warnings, units and procedure order. Say when a fact is absent.",
+  "database": "survival.dataeater"
+}

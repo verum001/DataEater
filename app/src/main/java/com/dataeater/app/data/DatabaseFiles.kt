@@ -41,12 +41,20 @@ object DatabaseFiles {
         return folder
     }
 
-    /** All databases currently in the folder, sorted by name. */
+    /** Action containers never enter the knowledge reader or licence selection. */
+    fun findActionPacks(): List<com.dataeater.app.modules.Modules.Definition> = folder().listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(DATABASE_EXTENSION) && it.length() <= com.dataeater.app.modules.PackContainers.MAX_BYTES }
+        .sortedBy { it.name }.take(100).mapNotNull { runCatching { com.dataeater.app.modules.PackContainers.read(it) }.getOrNull() }
+
+    fun findAllPacks(): List<DatabaseFile> = folder().listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(DATABASE_EXTENSION) }.sortedBy { it.name }.map { DatabaseFile(it) }
+
+    /** All knowledge databases currently in the folder, sorted by name. */
     fun findAll(): List<DatabaseFile> {
         val files = folder().listFiles() ?: return emptyList()
 
         return files
-            .filter { it.isFile && it.name.endsWith(DATABASE_EXTENSION) }
+            .filter { it.isFile && it.name.endsWith(DATABASE_EXTENSION) && !com.dataeater.app.modules.PackContainers.isAction(it) }
             .sortedBy { it.name.lowercase() }
             .map { DatabaseFile(it) }
     }

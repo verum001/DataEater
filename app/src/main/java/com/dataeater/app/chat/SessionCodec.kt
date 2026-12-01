@@ -27,6 +27,7 @@ object SessionCodec {
             put("id", session.id)
             put("title", session.title)
             put("pinned", session.pinned)
+            put("module_fingerprint", session.moduleFingerprint ?: JSONObject.NULL)
             put("model_name", session.modelName ?: JSONObject.NULL)
             put("database_name", session.databaseName)
             put("use_database", session.useDatabase)
@@ -47,6 +48,7 @@ object SessionCodec {
                 id = json.getString("id"),
                 title = json.optString("title", "Session"),
                 pinned = json.optBoolean("pinned", false),
+                moduleFingerprint = (json.opt("module_fingerprint") as? String)?.takeIf { Regex("[0-9a-f]{64}").matches(it) },
                 messages = json.optJSONArray("messages").decodeMessages(),
                 modelName = if (json.isNull("model_name")) null else json.optString("model_name"),
                 databaseName = json.optString("database_name", ""),

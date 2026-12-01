@@ -110,7 +110,7 @@ class TextSizeTest {
     fun eachChoiceHasADifferentScale() {
         val scales = TextSize.entries.map { it.scale }
 
-        assertEquals("four choices expected", 4, scales.size)
+        assertEquals("three choices expected", 3, scales.size)
         assertEquals(
             "two choices share a scale, so one of them does nothing",
             scales.size,
@@ -129,13 +129,13 @@ class TextSizeTest {
     @Test
     fun theLargestSizeStaysWithinWhatTheScreenCanTake() {
         assertTrue(
-            "the largest scale is ${TextSize.LARGEST.scale}, which will not fit",
-            TextSize.LARGEST.scale <= 1.3f,
+            "the largest scale is ${TextSize.LARGE.scale}, which will not fit",
+            TextSize.LARGE.scale <= 1.3f,
         )
         assertEquals(
             "nothing may be larger than the capped maximum",
-            TextSize.LARGEST,
-            TextSize.LARGEST.larger,
+            TextSize.LARGE,
+            TextSize.LARGE.larger,
         )
     }
 
@@ -144,19 +144,16 @@ class TextSizeTest {
         // The order is SMALL, DEFAULT, LARGE, LARGEST.
         assertEquals(TextSize.DEFAULT, TextSize.SMALL.larger)
         assertEquals(TextSize.LARGE, TextSize.DEFAULT.larger)
-        assertEquals(TextSize.LARGEST, TextSize.LARGE.larger)
 
-        assertEquals(TextSize.LARGE, TextSize.LARGEST.smaller)
         assertEquals(TextSize.DEFAULT, TextSize.LARGE.smaller)
         assertEquals(TextSize.SMALL, TextSize.DEFAULT.smaller)
 
         // At the ends it stays put rather than wrapping round to the other one.
         assertEquals(TextSize.SMALL, TextSize.SMALL.smaller)
-        assertEquals(TextSize.LARGEST, TextSize.LARGEST.larger)
 
         // And a full round trip returns to where it started.
         assertEquals(TextSize.SMALL, TextSize.SMALL.larger.smaller)
-        assertEquals(TextSize.LARGEST, TextSize.LARGEST.smaller.larger)
+        assertEquals(TextSize.LARGE, TextSize.LARGE.smaller.larger)
     }
 
     /** A stored value that is no longer a valid choice must not crash the app. */
@@ -165,6 +162,8 @@ class TextSizeTest {
         assertEquals(TextSize.DEFAULT, TextSize.fromName("ENORMOUS"))
         assertEquals(TextSize.DEFAULT, TextSize.fromName(null))
         assertEquals(TextSize.LARGE, TextSize.fromName("LARGE"))
+        assertEquals(TextSize.LARGE, TextSize.fromName("LARGEST"))
+        assertEquals(1.3f,TextSize.LARGE.scale,0f)
     }
 
     private fun styleValue(type: Typography, name: String): Float = when (name) {

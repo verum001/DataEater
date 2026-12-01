@@ -1,0 +1,1 @@
+Packs now bring document search and File sorter into the same chat. Review all eligible PDFs using local AI and automatic offline OCR. Confirm up to15 selected changes per batch; progress is saved per chat and new sessions start fresh. Model and pack management are unified. Help moved to Settings; Large text uses the former Largest size. Pack downloads use DataEater-Packs.

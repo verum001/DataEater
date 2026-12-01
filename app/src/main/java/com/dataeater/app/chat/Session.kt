@@ -72,6 +72,9 @@ data class Session(
 
     /** Pinned conversations stay above other sessions in the drawer. */
     val pinned: Boolean = false,
+
+    /** Imported module identity only. Never restores file grants, plans or approval. */
+    val moduleFingerprint: String? = null,
 ) {
     /** True when there is nothing to show yet. */
     val isEmpty: Boolean get() = messages.isEmpty()

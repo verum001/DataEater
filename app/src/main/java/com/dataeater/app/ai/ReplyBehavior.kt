@@ -16,6 +16,7 @@ data class ReplyBehavior(
     val length: ReplyLength = ReplyLength.NORMAL,
 ) {
     fun instruction(mode: AnswerMode): String {
+        if (mode == AnswerMode.ACTION_PLAN || mode == AnswerMode.PDF_NAME || mode == AnswerMode.PDF_UNDERSTANDING || mode == AnswerMode.PDF_TOPIC || mode == AnswerMode.MODULE_CHAT) return mode.systemInstruction
         val grounding = if (mode == AnswerMode.GENERAL_KNOWLEDGE) mode.systemInstruction else when (strictness) {
             DatabaseStrictness.STRICT -> mode.systemInstruction
             DatabaseStrictness.BALANCED -> "Use the current REFERENCE TEXT as evidence. Explain its supported facts and deductions; label any deduction as an inference. If a requested fact is absent, say the database does not contain it. Do not add outside facts."

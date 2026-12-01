@@ -14,12 +14,12 @@ and toolchains are cached. `JAVA_HOME` can select an installed JDK.
 ## Commands
 
 ```sh
-./gradlew testResearchUnitTest
-./gradlew assembleResearch
+./gradlew :app:testReleaseUnitTest
+./gradlew :app:assembleRelease
 ./gradlew assembleRelease lintRelease
 ```
 
-JVM results are written to `app/build/reports/tests/testResearchUnitTest/`.
+JVM results are written to `app/build/reports/tests/testReleaseUnitTest/`.
 Lint reports are under `app/build/reports/`. Unsigned release output is
 `app/build/outputs/apk/release/app-release-unsigned.apk`. Supply your own signing
 configuration outside source control. An APK signed with a different certificate
@@ -74,7 +74,3 @@ and replaces the displayed source list; it does not truncate an individual passa
 Do not upload personal chats, real documents, model weights or signing material
 with a bug report. Use an invented minimal fixture and include toolchain versions,
 Android/device details, exact commands and the observed error.
-
-## OCR source build
-
-Database OCR builds Tesseract and Leptonica from the pinned `ocr-native` sources. Install NDK 27.2.12479018 and CMake 3.22.1 alongside Android SDK 37. English and Russian language data is bundled with checksums and licences. No OCR service or prebuilt OCR native dependency is used. See [OCR](OCR.md) and [native build details](../ocr-native/README.md).

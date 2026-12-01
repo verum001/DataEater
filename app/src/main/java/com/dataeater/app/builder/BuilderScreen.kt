@@ -91,7 +91,7 @@ fun AdvancedBuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDa
             batchEditor = null; editorError = null
         } catch (error: Exception) { editorError = error.message ?: "Check the page markers." }
     }) }
-    Scaffold(topBar = { TopAppBar(title = { Text("Create database") }, navigationIcon = {
+    Scaffold(topBar = { TopAppBar(title = { Text("Create knowledge pack") }, navigationIcon = {
         IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }, actions = { DataEaterButton(onClick = { help = true }) { Text("Help") } }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

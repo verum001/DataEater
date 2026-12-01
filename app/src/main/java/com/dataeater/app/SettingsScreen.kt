@@ -68,6 +68,9 @@ import com.dataeater.app.ui.OpenRouterCard
 import com.dataeater.app.ai.OpenRouterSettings
 import com.dataeater.app.ai.OpenRouterProtocol
 import com.dataeater.app.ai.DeviceMemory
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.clickable
 import com.dataeater.app.ui.ModelDownloadDialog
 import com.dataeater.app.ui.ModelDownloadUiState
 import com.dataeater.app.ai.ModelCatalog
@@ -157,18 +160,18 @@ data class SettingsState(
     val onRemoveOpenRouterKey: () -> Unit = {},
     val onCreateDatabase: () -> Unit = {},
     val onBenchmark: () -> Unit = {},
+    val onActionPacks: () -> Unit = {},
+    val onHelp: () -> Unit = {},
     val onDownloadDatabases: () -> Unit = {},
 )
 
-private enum class SettingsPage(val title: String) { MAIN("Settings"), MODEL("Model settings"), MANAGE_MODELS("Manage models"), DATABASE("Database settings"), MANAGE_DATABASES("Manage databases") }
+private enum class SettingsPage(val title: String) { MAIN("Settings"), MODEL("Model settings") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(state: SettingsState, onBack: () -> Unit) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     fun goBack() { page = when (page) {
-        SettingsPage.MANAGE_MODELS -> SettingsPage.MODEL
-        SettingsPage.MANAGE_DATABASES -> SettingsPage.DATABASE
         else -> SettingsPage.MAIN
     } }
     BackHandler(enabled = page != SettingsPage.MAIN) { goBack() }
@@ -203,28 +206,20 @@ fun SettingsScreen(state: SettingsState, onBack: () -> Unit) {
         ) {
             when (page) {
                 SettingsPage.MODEL -> {
-                    SettingsDestination("Manage models", state.loadedModelName ?: "No model loaded") { page = SettingsPage.MANAGE_MODELS }
+                    ModelManagementContent(state, onDownloadModels = { getModels = true })
                     OpenRouterCard(state.openRouter, state.onlineActive, state.isBusy || state.isDatabaseBusy,
                         state.onUseOpenRouter, state.onUseLocal, state.onRemoveOpenRouterKey)
                     ReplyBehaviorCard(state.replyBehavior, state.isBusy || state.isDatabaseBusy, state.onReplyBehaviorChange)
                     ProcessorCard(state)
                     StatusCard(state)
                 }
-                SettingsPage.MANAGE_MODELS -> ModelManagementContent(state, onDownloadModels = { getModels = true })
-                SettingsPage.DATABASE -> {
-                    SettingsDestination("Manage databases", state.databaseName) { page = SettingsPage.MANAGE_DATABASES }
-                    DataEaterButton(onClick = state.onCreateDatabase, enabled = !state.isBusy && !state.isDatabaseBusy,
-                        modifier = Modifier.fillMaxWidth()) { Text("Create database") }
-                    Text("Create databases, prepare optimisation packages and manage private database keys.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                SettingsPage.MANAGE_DATABASES -> DatabaseManagementContent(state)
                 SettingsPage.MAIN -> {
                     SettingsDestination("Model settings", "Manage models, AI connection and reply behaviour") { page = SettingsPage.MODEL }
-                    SettingsDestination("Database settings", "Manage databases, creation and private keys") { page = SettingsPage.DATABASE }
+                    SettingsDestination("Pack settings", "Manage packs, creation and private keys") { state.onActionPacks() }
             ExecutionCard(state)
             DataEaterButton(onClick = state.onBenchmark, enabled = !state.isBusy && !state.isDatabaseBusy,
                 modifier = Modifier.fillMaxWidth()) { Text("Start benchmark") }
+            SettingsDestination("Help", "") { state.onHelp() }
                 }
             }
         }
@@ -246,12 +241,13 @@ private fun SettingsDestination(title: String, detail: String, onClick: () -> Un
 
 @Composable
 private fun ModelManagementContent(state: SettingsState, onDownloadModels: () -> Unit) {
-    DataEaterButton(onClick = onDownloadModels, modifier = Modifier.fillMaxWidth()) { Text("Download models") }
     when {
         !state.hasStorageAccess -> PermissionNeeded(state)
         state.models.isEmpty() -> NoModelsYet(state)
         else -> LoadableModels(state)
     }
+    DataEaterButton(onClick = onDownloadModels, modifier = Modifier.fillMaxWidth()) { Text("Download models") }
+    DataEaterButton(onClick = state.onRescanModels, enabled = !state.isBusy) { Text("Refresh") }
     if (state.download.active) {
         LinearProgressIndicator(progress = { state.download.progress }, modifier = Modifier.fillMaxWidth())
         Text(state.download.message, style = MaterialTheme.typography.bodySmall)
@@ -332,9 +328,10 @@ private fun LoadableModels(state: SettingsState) {
             },
         )
     }
-    Column(modifier = Modifier.padding(top = 4.dp)) {
+    DataEaterCard(modifier = Modifier.fillMaxWidth()) {
+      Column(modifier = Modifier.padding(16.dp)) {
         Text(
-            text = "${state.models.size} model(s) in ${ModelFiles.dataEaterDirectory().name}",
+            text = "Available models (${state.models.size})",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -356,7 +353,7 @@ private fun LoadableModels(state: SettingsState) {
                 // weighted and shrinkable: a model file name can be very long,
                 // and an unconstrained one pushes its own Load button off the
                 // right edge of the screen.
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).clickable(enabled = !state.isBusy && canLoad) { state.onLoadModel(model) }) {
                     Text(
                         text = model.displayName,
                         style = MaterialTheme.typography.bodyMedium,
@@ -389,24 +386,9 @@ private fun LoadableModels(state: SettingsState) {
 
                 Spacer(Modifier.width(8.dp))
 
-                Column(horizontalAlignment = Alignment.End) {
-                    if (isLoaded) {
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = "Loaded",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
-                        DataEaterButton(
-                            onClick = { state.onLoadModel(model) },
-                            enabled = !state.isBusy && canLoad,
-                        ) { Text("Load") }
-                    }
-                    DataEaterButton(
-                        onClick = { pendingDelete = model },
-                        enabled = !state.isBusy,
-                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                Checkbox(checked = isLoaded, onCheckedChange = { use -> if (use) state.onLoadModel(model) }, enabled = !state.isBusy && canLoad)
+                IconButton(onClick = { pendingDelete = model }, enabled = !state.isBusy) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete ${model.displayName}", tint = MaterialTheme.colorScheme.error)
                 }
             }
 
@@ -418,196 +400,6 @@ private fun LoadableModels(state: SettingsState) {
             }
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// 2. Database selection
-// ---------------------------------------------------------------------------
-
-/**
- * The database area, opening the same way as the model one.
- *
- * Only database files in the visible folder are offered.
- */
-@Composable
-private fun DatabaseManagementContent(state: SettingsState) {
-    var pendingDelete by remember { mutableStateOf<DatabaseFiles.DatabaseFile?>(null) }
-    pendingDelete?.let { database ->
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete database?") },
-            text = {
-                Text(
-                    "Delete ${database.file.name} (${database.sizeInKilobytes} KB) from this phone? " +
-                        "You will need to copy the file back to use it again." +
-                        if (database.displayName == state.selectedDatabase) {
-                            " It will no longer be used for answers."
-                        } else "",
-                )
-            },
-            confirmButton = {
-                DataEaterButton(
-                    enabled = !state.isBusy,
-                    onClick = {
-                        pendingDelete = null
-                        state.onDeleteDatabase(database)
-                    },
-                ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                DataEaterButton(onClick = { pendingDelete = null }) { Text("Cancel") }
-            },
-        )
-    }
-    DataEaterCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Selected database", style = MaterialTheme.typography.labelLarge)
-            Text(state.databaseName, style = MaterialTheme.typography.titleMedium,
-                color = if (state.databaseIsLocked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
-            Text(state.databaseDetail, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    DataEaterButton(onClick = state.onDownloadDatabases,
-        enabled = !state.isBusy && !state.isDatabaseBusy,
-        modifier = Modifier.fillMaxWidth()) { Text("Download databases") }
-    if (!state.hasStorageAccess) PermissionNeeded(state)
-    if (state.databases.isNotEmpty()) {
-        DataEaterButton(
-            onClick = { state.onChooseDatabase(com.dataeater.app.data.DatabaseChoice.ALL) },
-            enabled = !state.isBusy,
-        ) { Text(com.dataeater.app.data.DatabaseChoice.ALL) }
-        Text("Choose the databases to search together. Locked files need a valid Unlock Code.")
-    }
-    for (database in state.databases) {
-        DatabaseRow(
-            name = database.displayName,
-            detail = "${database.sizeInKilobytes} KB",
-            isSelected = state.selectedDatabase == database.displayName,
-            status = state.lockStatuses[database.displayName],
-            // A file that cannot be read at all is not offered:
-            // choosing it would produce a database screen with
-            // nothing behind it.
-            enabled = !state.isBusy && state.lockStatuses[database.displayName] !is
-                DatabaseLock.Status.Unreadable,
-            canDelete = !state.isBusy,
-            onDelete = { pendingDelete = database },
-            onChoose = { state.onChooseDatabase(database.displayName) },
-        )
-    }
-
-    if (state.hasStorageAccess && state.databases.isEmpty()) {
-        Text(
-            text = "No .dataeater files found. Put them in " +
-                "${com.dataeater.app.data.DatabaseFiles.folder().absolutePath}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    DataEaterButton(
-        onClick = state.onRescanDatabases,
-        enabled = !state.isBusy && state.hasStorageAccess,
-        modifier = Modifier.padding(top = 10.dp),
-    ) { Text("Scan again") }
-    if (state.databaseStatus.isNotBlank()) {
-        StatusLine(state.databaseStatus, isRunning = state.isDatabaseBusy)
-    }
-}
-
-/**
- * One database in the list, with the action button on the right.
- *
- * A locked database can still be chosen. It has to be: the Unlock Code is
- * entered on the search screen, and a user cannot get there without being able
- * to pick the database that needs unlocking. Choosing one hands over to that
- * screen, so the choice is never a dead end.
- */
-@Composable
-private fun DatabaseRow(
-    name: String,
-    detail: String,
-    isSelected: Boolean,
-    status: DatabaseLock.Status?,
-    enabled: Boolean,
-    canDelete: Boolean,
-    onDelete: () -> Unit,
-    onChoose: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = when (status) {
-                    is DatabaseLock.Status.Locked -> "$detail  ·  locked"
-                    is DatabaseLock.Status.Unreadable -> "$detail  ·  cannot be read"
-                    else -> detail
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = when (status) {
-                    is DatabaseLock.Status.Locked -> MaterialTheme.colorScheme.tertiary
-                    is DatabaseLock.Status.Unreadable -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-
-        Spacer(Modifier.width(8.dp))
-
-        Column(horizontalAlignment = Alignment.End) {
-            when {
-                isSelected -> Icon(
-                    Icons.Filled.Check,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                !enabled -> Text(
-                    text = "Unavailable",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                else -> DataEaterButton(onClick = onChoose) { Text("Use") }
-            }
-            DataEaterButton(onClick = onDelete, enabled = canDelete) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// The expanding area both cards share
-// ---------------------------------------------------------------------------
-
-/**
- * The list that appears when an area is opened.
- *
- * Fades and grows rather than appearing at once, so it is obvious which row
- * opened it. Kept in the card rather than pushed to another screen, because
- * the chosen value appears in the row directly above as it changes.
- */
-@Composable
-private fun ExpandedArea(
-    visible: Boolean,
-    content: @Composable () -> Unit,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-        exit = shrinkVertically(tween(150)) + fadeOut(tween(150)),
-    ) {
-        Column(modifier = Modifier.padding(top = 4.dp)) { content() }
     }
 }
 
@@ -676,16 +468,6 @@ private fun ExecutionCard(state: SettingsState) {
                 onChoose = { state.onAppearanceChange(Appearance.entries[it]) },
             )
 
-            Text(
-                // Not a preference with a right answer. Outdoors in daylight a
-                // technician wants light; in a basement at night, dark. It is
-                // the one setting here that is purely about where the phone is.
-                text = "System follows the phone's own setting.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 12.dp),
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -700,30 +482,7 @@ private fun ExecutionCard(state: SettingsState) {
                 onChoose = { state.onTextSizeChange(TextSize.entries[it]) },
             )
 
-            // Shows the real thing rather than describing it. "Large" is
-            // abstract; four sample sizes at their actual sizes are not.
-            Spacer(Modifier.height(10.dp))
-            DataEaterCard {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "380 bar at 850 rpm",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = "Service Manual \u2014 3.1 Pressure \u2014 page 11",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
 
-            Text(
-                text = "Larger text makes more of a message fit less often. " +
-                    "The largest size is capped so the composer still fits.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
     }
 }

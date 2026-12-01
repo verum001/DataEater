@@ -132,7 +132,7 @@ class LiteRtAiEngine(
                     samplerConfig = SamplerConfig(
                         topK = 20,
                         topP = 0.9,
-                        temperature = if (mode == AnswerMode.DATABASE) 0.1 else 0.4,
+                        temperature = if (mode == AnswerMode.DATABASE || mode == AnswerMode.ACTION_PLAN || mode == AnswerMode.PDF_NAME || mode == AnswerMode.PDF_UNDERSTANDING || mode == AnswerMode.PDF_TOPIC) 0.1 else 0.4,
                     ),
                 )
             )

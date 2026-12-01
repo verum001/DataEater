@@ -12,7 +12,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -93,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import com.dataeater.app.chat.ChatMessage
 import com.dataeater.app.chat.Session
 import com.dataeater.app.ui.theme.DataEaterCard
+import kotlin.math.abs
 
 /**
  * The chat screen, as the mockups draw it.
@@ -102,7 +102,7 @@ import com.dataeater.app.ui.theme.DataEaterCard
  *   a bar with the session drawer button and the session name
  *   the conversation, oldest at the top, scrolled to the newest
  *   the composer, pinned to the bottom
- *   one compact control row: model, settings gear, database toggle
+ *   one compact control row: model and module selection
  *
  * WHY THE CONVERSATION SCROLLS ITSELF
  * ----------------------------------
@@ -117,13 +117,8 @@ import com.dataeater.app.ui.theme.DataEaterCard
  * it to the CPU — and a thumb's reach below the keyboard is where they belong.
  * The top bar carries navigation only.
  *
- * WHY THE DATABASE TOGGLE IS LABELLED RATHER THAN JUST SWITCHED
- * -------------------------------------------------------------
- * Turning it off means the model answers from memory. That is a legitimate
- * thing to want and this app allows it. It is also the one switch that makes
- * answers unsafe to rely on, so it is labelled here and again on every answer
- * it produces. An invisible switch on an invisible setting would be the worst
- * possible version of this feature.
+ * Settings are available from the top-right button or an inward swipe from
+ * the right side. Selecting None in the module picker disables document use.
  */
 @Composable
 fun ChatScreen(
@@ -145,19 +140,59 @@ fun ChatScreen(
     databases: List<String>,
     onChooseDatabase: (String) -> Unit,
     databaseScope: String = "",
+    onOpenModules: (() -> Unit)? = null,
+    moduleName: String = "None",
+    modules: List<com.dataeater.app.modules.Modules.Definition> = emptyList(),
+    onChooseModule: (com.dataeater.app.modules.Modules.Definition) -> Unit = {},
+    onClearModule: () -> Unit = {},
+    moduleSelectionEnabled: Boolean = true,
     benchmarkControls: (@Composable () -> Unit)? = null,
     answerFooter: @Composable (ChatMessage) -> Unit = {},
+    packMessage: @Composable (ChatMessage) -> Boolean = { false },
+    packWidgets: (@Composable () -> Unit)? = null,
+    packRevision: String = "",
+    packActive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
     val focusedMessage = remember { mutableStateOf<String?>(null) }
+    val openSettings by rememberUpdatedState(onOpenSettings)
+    val settingsSwipeEnabled = benchmarkControls == null
     // Observe down events before children without consuming them. Clearing an
     // existing selection here still lets buttons, scrolling and the composer
     // handle the same touch. Toolbar actions and handles use their own windows.
-    Column(modifier = modifier.pointerInput(focusManager) {
+    Column(modifier = modifier.pointerInput(focusManager, settingsSwipeEnabled) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (focusedMessage.value != null) focusManager.clearFocus()
+            // Claim only a deliberate inward horizontal drag. Other starts,
+            // vertical scrolling, multi-touch and long-press selection pass through.
+            if (settingsSwipeEnabled && down.position.x >= size.width * 0.75f) {
+                var dragging = false
+                val distance = maxOf(64.dp.toPx(), viewConfiguration.touchSlop * 2)
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (event.changes.size != 1) break
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    val dx = change.position.x - down.position.x
+                    val dy = change.position.y - down.position.y
+                    if (!dragging) {
+                        if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
+                        if (abs(dy) > viewConfiguration.touchSlop && abs(dy) >= abs(dx)) break
+                        if (dx > viewConfiguration.touchSlop) break
+                        dragging = dx < -viewConfiguration.touchSlop && abs(dx) > abs(dy) * 1.5f
+                    }
+                    if (dragging) change.consume()
+                    if (!change.pressed) {
+                        if (dragging && dx <= -distance && abs(dx) > abs(dy) * 1.5f) {
+                            focusManager.clearFocus()
+                            openSettings()
+                        }
+                        break
+                    }
+                }
+            }
         }
     }) {
 
@@ -198,12 +233,13 @@ fun ChatScreen(
         }
         // --- the conversation ------------------------------------------
         Conversation(
-            needsAi = models.isEmpty() && loadedModelName == null,
+            needsAi = !packActive && models.isEmpty() && loadedModelName == null,
             download = download,
             onDownloadAi = onDownloadAi,
             messages = session.messages,
             answerFooter = answerFooter,
-            isGenerating = isGenerating,
+            packMessage = packMessage, packWidgets = packWidgets, packRevision = packRevision,
+            isGenerating = isGenerating && !packActive,
             useDatabase = session.useDatabase,
             databaseName = session.databaseName,
             onSelectionFocusChange = { id, focused ->
@@ -228,6 +264,12 @@ fun ChatScreen(
         ControlRow(
             models = models,
             selectedModel = loadedModelName,
+            onOpenModules = onOpenModules,
+            moduleName = moduleName,
+            modules = modules,
+            onChooseModule = onChooseModule,
+            onClearModule = onClearModule,
+            moduleSelectionEnabled = moduleSelectionEnabled,
             useDatabase = session.useDatabase,
             databaseName = session.databaseName,
             databases = databases,
@@ -258,14 +300,17 @@ private fun Conversation(
     databaseName: String,
     onSelectionFocusChange: (String, Boolean) -> Unit,
     answerFooter: @Composable (ChatMessage) -> Unit = {},
+    packMessage: @Composable (ChatMessage) -> Boolean = { false },
+    packWidgets: (@Composable () -> Unit)? = null,
+    packRevision: String = "",
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
 
     // The extra index while generating is the "Thinking" row, so the view also
     // follows an answer as it arrives rather than only after it finishes.
-    val lastIndex = messages.size - 1 + (if (isGenerating) 1 else 0) + (if (needsAi && messages.isNotEmpty()) 1 else 0)
-    LaunchedEffect(lastIndex) {
+    val lastIndex = messages.size - 1 + (if (isGenerating) 1 else 0) + (if (needsAi && messages.isNotEmpty()) 1 else 0) + (if (packWidgets != null) 1 else 0)
+    LaunchedEffect(lastIndex, packRevision) {
         if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
 
@@ -278,7 +323,6 @@ private fun Conversation(
         if (needsAi) {
             item { Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add AI to start chatting", style = MaterialTheme.typography.titleMedium)
-                Text("Download once. Your chats stay on this phone.", style = MaterialTheme.typography.bodyMedium)
                 DataEaterButton(onClick = onDownloadAi, modifier = Modifier.fillMaxWidth()) { Text("Download AI") }
                 if (download.active) {
                     androidx.compose.material3.LinearProgressIndicator(progress = { download.progress }, modifier = Modifier.fillMaxWidth())
@@ -288,55 +332,19 @@ private fun Conversation(
             }
         }
 
-        if (messages.isEmpty() && !needsAi) {
-            item { WelcomeNote(useDatabase, databaseName) }
-        }
 
         items(messages.size) { index ->
-            MessageBubble(
+            if (!packMessage(messages[index])) MessageBubble(
                 message = messages[index],
                 onSelectionFocusChange = onSelectionFocusChange,
                 answerFooter = answerFooter,
             )
         }
 
+        if (packWidgets != null) item { packWidgets() }
         if (isGenerating) {
             item { ThinkingBubble() }
         }
-    }
-}
-
-/**
- * The opening message on an empty conversation.
- *
- * It has to follow the database switch, not just say a fixed thing. With the
- * database off, "the answer is looked up in your documents" is simply false —
- * and an empty screen making a false claim is the last place that should
- * happen in this app.
- */
-@Composable
-private fun WelcomeNote(useDatabase: Boolean, databaseName: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 40.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = if (useDatabase && databaseName.isBlank()) {
-                "Choose a database in Settings to ask questions about your documents."
-            } else if (useDatabase) {
-                "Ask a question. The answer is looked up in " +
-                    "${databaseName.ifBlank { "your documents" }}."
-            } else {
-                "The database is off, so answers come from the model's own " +
-                    "memory and are not checked against any document."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        )
     }
 }
 
@@ -638,11 +646,17 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Model selection on the left, database next, labelled database switch on the right. */
+/** Model selection on the left and module selection on the right. */
 @Composable
 private fun ControlRow(
     models: List<String>,
     selectedModel: String?,
+    onOpenModules: (() -> Unit)? = null,
+    moduleName: String = "None",
+    modules: List<com.dataeater.app.modules.Modules.Definition> = emptyList(),
+    onChooseModule: (com.dataeater.app.modules.Modules.Definition) -> Unit = {},
+    onClearModule: () -> Unit = {},
+    moduleSelectionEnabled: Boolean = true,
     useDatabase: Boolean,
     databaseName: String,
     databases: List<String>,
@@ -652,23 +666,15 @@ private fun ControlRow(
     onToggleDatabase: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp)) {
-        val wrap = maxWidth < 320.dp || LocalDensity.current.fontScale > 1.5f
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ModelPicker(models, selectedModel, onChooseModel, Modifier.weight(1f), onOpenOnlineModels)
-                DatabasePicker(databases, databaseName, useDatabase, onChooseDatabase, onToggleDatabase, Modifier.weight(1f), showToggle = false)
-                if (!wrap) {
-                    Text("DB: ", style = MaterialTheme.typography.labelLarge)
-                    Switch(checked = useDatabase, onCheckedChange = onToggleDatabase,
-                        modifier = Modifier.semantics { contentDescription = "Use database" })
-                }
-            }
-            if (wrap) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text("DB: ", style = MaterialTheme.typography.labelLarge)
-                Switch(checked = useDatabase, onCheckedChange = onToggleDatabase,
-                    modifier = Modifier.semantics { contentDescription = "Use database" })
-            }
+    Row(modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        ModelPicker(models, selectedModel, onChooseModel, Modifier.weight(1f), onOpenOnlineModels)
+        if (onOpenModules != null) {
+            ModulePicker(modules, moduleName, onChooseModule, onClearModule, onOpenModules,
+                moduleSelectionEnabled, Modifier.weight(1f))
+        } else {
+            DatabasePicker(databases, databaseName, useDatabase, onChooseDatabase,
+                onToggleDatabase, Modifier.weight(1f))
         }
     }
 }
@@ -681,7 +687,7 @@ private fun ControlRow(
  * a model may not fit this phone, is in Settings.
  */
 @Composable
-private fun ModelPicker(
+internal fun ModelPicker(
     models: List<String>,
     selectedModel: String?,
     onChoose: (String) -> Unit,
@@ -759,6 +765,49 @@ private fun ModelPicker(
                     },
                 )
             }
+        }
+    }
+}
+
+/** Same compact control as the model picker; choosing a module loads it directly. */
+@Composable
+internal fun ModulePicker(
+    modules: List<com.dataeater.app.modules.Modules.Definition>,
+    selectedName: String,
+    onChoose: (com.dataeater.app.modules.Modules.Definition) -> Unit,
+    onClear: () -> Unit,
+    onManage: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
+    Box(modifier) {
+        Surface(onClick = { expanded = true }, enabled = enabled,
+            color = Color.Transparent, shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(2.dp).semantics { contentDescription = "Choose pack" }) {
+            Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Filled.Check, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(selectedName, style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("None", style = MaterialTheme.typography.bodyMedium) },
+                onClick = { expanded = false; onClear() })
+            modules.forEach { module ->
+                DropdownMenuItem(text = { Text(module.displayName, style = MaterialTheme.typography.bodyMedium) },
+                    onClick = { expanded = false; onChoose(module) })
+            }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("Manage packs", style = MaterialTheme.typography.bodyMedium) },
+                onClick = { expanded = false; onManage() })
         }
     }
 }
@@ -883,9 +932,9 @@ private fun DatabasePicker(
         }
 
         if (showToggle) {
-            Text("DB: ", style = MaterialTheme.typography.labelLarge, color = colour)
+            Text("Pack: ", style = MaterialTheme.typography.labelLarge, color = colour)
             Switch(checked = useDatabase, onCheckedChange = onToggle,
-                modifier = Modifier.semantics { contentDescription = "Use database" })
+                modifier = Modifier.semantics { contentDescription = "Use pack documents" })
         }
     }
 }
@@ -914,7 +963,7 @@ fun SessionDrawer(
     onDelete: (String) -> Boolean, deletionEnabled: Boolean,
     onPin: (String, Boolean) -> Boolean = { _, _ -> false },
     onRename: (String, String) -> Boolean = { _, _ -> false },
-    onOpen: () -> Unit, onClose: () -> Unit, onOpenHelp: () -> Unit,
+    onOpen: () -> Unit, onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     var pendingDeletion by remember { mutableStateOf<Session?>(null) }
@@ -997,14 +1046,7 @@ fun SessionDrawer(
                                 )
                             }
                         }
-                        HorizontalDivider()
-                        Surface(onClick = onOpenHelp, color = Color.Transparent,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { contentDescription = "Help" }) {
-                            Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(16.dp));Text("Help", style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
+
                     }
                 }
             }, content = content,

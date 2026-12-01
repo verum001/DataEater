@@ -1,10 +1,20 @@
+# 0.2.0.1
+
+- Packs bring document search and supported phone tools into the same chat.
+- File sorter reviews all eligible PDFs with local AI and automatic offline OCR.
+- Review up to 15 suggestions and apply only checked changes.
+- Review progress belongs to each chat; new sessions start fresh.
+- Unified model and pack management; Help moved into Settings.
+- Three text sizes; Large uses the former Largest size.
+- Pack downloads now use DataEater-Packs.
+
 # Changelog
 
-## 0.1.7.8 — 13 November 2026
-- Optional offline OCR reads scanned PDF pages during database creation in English, Russian or both.
-- Optimisation ZIP preparation uses the same recognised text and records OCR provenance in quality reports.
-- No AI model, account or network is needed for OCR. Check technical values and layout against the source.
-- Includes the accumulated stable interface improvements: session pin/rename menus and full model/database settings screens.
+## 0.1.7.8-beta — 13 November 2026
+- Separate Beta release with knowledge, action and combined packs.
+- Select packs directly from the chat dropdown; use supported commands and consent/review cards.
+- Download folder sorter proposes organisation and optional PDF names; file changes remain disabled.
+- Offline database OCR supports English, Russian or both, including optimisation packages and quality reports.
 
 
 ## 0.1.7.7 — 21 October 2026

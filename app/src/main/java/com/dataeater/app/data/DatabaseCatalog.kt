@@ -6,8 +6,8 @@ import java.net.URI
 
 /** Only published, checksum-bearing database assets from the project's public repository. */
 object DatabaseCatalog {
-    const val CATALOG = "https://raw.githubusercontent.com/verum001/DataEater-Databases/main/catalog.json"
-    const val API = "https://api.github.com/repos/verum001/DataEater-Databases/releases"
+    const val CATALOG = "https://raw.githubusercontent.com/verum001/DataEater-Packs/main/catalog.json"
+    const val API = "https://api.github.com/repos/verum001/DataEater-Packs/releases"
     data class Entry(val id: String, val name: String, val description: String, val version: String,
         val fileName: String, val url: String, val bytes: Long, val sha256: String) {
         fun json() = JSONObject().put("id", id).put("name", name).put("description", description)
@@ -18,7 +18,7 @@ object DatabaseCatalog {
         require(Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,180}\\.dataeater").matches(entry.fileName))
         val uri = URI(entry.url)
         require(uri.scheme == "https" && uri.host == "github.com" && uri.userInfo == null && uri.port == -1 &&
-            uri.path.startsWith("/verum001/DataEater-Databases/releases/download/") && uri.query == null && uri.fragment == null)
+            (uri.path.startsWith("/verum001/DataEater-Packs/releases/download/") || uri.path.startsWith("/verum001/DataEater-Databases/releases/download/")) && uri.query == null && uri.fragment == null)
         require(entry.bytes in 1..64L * 1024 * 1024 && Regex("[a-f0-9]{64}").matches(entry.sha256))
         return entry
     }

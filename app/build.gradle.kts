@@ -15,8 +15,8 @@ android {
         applicationId = "com.dataeater.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.1.7.8"
+        versionCode = 23
+        versionName = "0.2.0.1"
         // LiteRT-LM ships native inference only for these 64-bit ABIs.
         // Avoid an installable 32-bit APK that would fail when loading AI.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -48,7 +48,7 @@ android {
 }
 
 dependencies {
-    // Offline OCR built from pinned source; no downloaded native binaries.
+    // Offline OCR, built from the pinned vendored native sources.
     implementation(project(":ocr-native"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -61,7 +61,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.litertlm.android)
-    // On-device selectable PDF text extraction; no OCR or native MuPDF bundle.
+    // Selectable PDF text extraction. Scanned-page OCR is provided by :ocr-native.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.1")
     testImplementation(libs.junit)

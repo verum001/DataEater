@@ -291,6 +291,12 @@ fun DataEaterScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showModelCatalog by rememberSaveable { mutableStateOf(false) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
+    var showModules by remember { mutableStateOf(false) }
+    var returnToPacks by remember { mutableStateOf(false) }
+    var activeModule by remember { mutableStateOf<com.dataeater.app.modules.Modules.Definition?>(null) }
+    var packLaunchSerial by remember { mutableStateOf(0) }
+    var importedModules by remember { mutableStateOf<List<com.dataeater.app.modules.Modules.Definition>>(emptyList()) }
+
     var showBuilder by rememberSaveable { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
 
@@ -478,6 +484,9 @@ fun DataEaterScreen(
     var ragEngine by remember { mutableStateOf<RagEngine?>(null) }
     var models by remember { mutableStateOf<List<ModelFiles.ModelFile>>(emptyList()) }
     var hasStorageAccess by remember { mutableStateOf(ModelFiles.hasStorageAccess(context)) }
+    LaunchedEffect(showModules, hasStorageAccess, databaseDownload.installed) {
+        importedModules = withContext(Dispatchers.IO) { com.dataeater.app.modules.ModuleStore(java.io.File(context.filesDir, "modules")).all() + (if (hasStorageAccess) DatabaseFiles.findActionPacks() else emptyList()) }
+    }
     val routerStore = remember(context) { OpenRouterSettingsStore(context) }
     var routerSettings by remember { mutableStateOf(routerStore.read()) }
     val behaviorStore = remember(context) { ReplyBehaviorStore(context) }
@@ -487,6 +496,7 @@ fun DataEaterScreen(
     var engine by remember { mutableStateOf<LocalAiEngine?>(null) }
     DisposableEffect(Unit) { onDispose { engine?.close() } }
     var aiStatus by remember { mutableStateOf("") }
+    var actionBusy by remember { mutableStateOf(false) }
     var isBusy by remember { mutableStateOf(false) }
     var isDatabaseBusy by remember { mutableStateOf(true) }
     var databaseStatus by remember { mutableStateOf("") }
@@ -929,7 +939,7 @@ fun DataEaterScreen(
     }
 
     fun rescanDatabases() {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         if (!ModelFiles.hasStorageAccess(context)) {
             databaseStatus = "Grant storage access to read databases."
             return
@@ -951,7 +961,7 @@ fun DataEaterScreen(
     }
 
     fun deleteDatabase(chosen: DatabaseFiles.DatabaseFile) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         isDatabaseBusy = true
         databaseStatus = "Deleting ${chosen.displayName}…"
         coroutineScope.launch {
@@ -1071,7 +1081,7 @@ fun DataEaterScreen(
      * it is about.
      */
     fun choose(name: String) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         selectedDatabase = name
         DatabaseChoice.remember(context, name)
         rescanDatabases()
@@ -1090,7 +1100,7 @@ fun DataEaterScreen(
      * rather than after a failed attempt. The user is never left on a dead end.
      */
     fun chooseAndRoute(id: String) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         if (id == DatabaseChoice.ALL) { showMultipleDatabases = true; return }
         if (id == selectedDatabase) return
 
@@ -1130,7 +1140,7 @@ fun DataEaterScreen(
      * a coroutine and `aiStatus` is what the user watches meanwhile.
      */
     fun useOpenRouter(key: String, model: OpenRouterProtocol.Model, allowDatabase: Boolean) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         coroutineScope.launch {
             isBusy = true
             try {
@@ -1165,7 +1175,7 @@ fun DataEaterScreen(
     }
 
     fun useLocalAi() {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         if (engine is OpenRouterAiEngine) {
             engine?.close(); engine = null
             loadSeconds = null; answerSeconds = null
@@ -1174,7 +1184,7 @@ fun DataEaterScreen(
     }
 
     fun removeOpenRouterKey() {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         useLocalAi()
         coroutineScope.launch {
             isBusy = true
@@ -1185,7 +1195,7 @@ fun DataEaterScreen(
     }
 
     fun loadModel(chosen: ModelFiles.ModelFile) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         coroutineScope.launch {
             isBusy = true
             aiStatus = "Loading ${chosen.displayName}, please wait..."
@@ -1213,6 +1223,25 @@ fun DataEaterScreen(
         }
     }
 
+    suspend fun ensurePackLocalModel(): LiteRtAiEngine? {
+        (engine as? LiteRtAiEngine)?.let { return it }
+        if (isBusy || isDatabaseBusy || isGenerating) return null
+        val wanted = session?.modelName ?: return null
+        val chosen = models.firstOrNull { it.displayName == wanted } ?: return null
+        isBusy = true
+        val next = LiteRtAiEngine(chosen.file, context.cacheDir, preferGpu)
+        try {
+            engine?.close(); engine = null
+            val started = System.currentTimeMillis()
+            next.load()
+            loadSeconds = (System.currentTimeMillis() - started) / 1000.0
+            memoryMegabytes = readMemoryMegabytes()
+            engine = next; aiStatus = "Model ready, using ${next.backendInUse}."
+            return next
+        } catch (problem: Exception) { next.close(); throw problem }
+        finally { isBusy = false }
+    }
+
     fun rescanModels() {
         hasStorageAccess = ModelFiles.hasStorageAccess(context)
         models = ModelFiles.findAll(context)
@@ -1223,7 +1252,7 @@ fun DataEaterScreen(
     fun refreshStorageAccess() {
         val granted = ModelFiles.hasStorageAccess(context)
         val changed = granted != hasStorageAccess
-        if (changed && (isBusy || isDatabaseBusy)) return
+        if (changed && (isBusy || actionBusy || isDatabaseBusy)) return
         rescanModels()
         if (changed) {
             if (granted) {
@@ -1286,12 +1315,12 @@ fun DataEaterScreen(
         onDispose { lifecycle?.removeObserver(observer) }
     }
 
-    LaunchedEffect(isBusy, isDatabaseBusy) {
-        if (!isBusy && !isDatabaseBusy) refreshStorageAccess()
+    LaunchedEffect(isBusy, actionBusy, isDatabaseBusy) {
+        if (!isBusy && !actionBusy && !isDatabaseBusy) refreshStorageAccess()
     }
 
     fun deleteModel(chosen: ModelFiles.ModelFile) {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         isBusy = true
         coroutineScope.launch {
             try {
@@ -1342,6 +1371,8 @@ fun DataEaterScreen(
      * twenty-second wait.
      */
     fun switchSession(id: String) {
+        if (actionBusy) return
+        activeModule = null
         val restored = sessions.switchTo(id)
         session = restored
         preferGpu = restored.preferGpu
@@ -1375,6 +1406,8 @@ fun DataEaterScreen(
 
     /** Starts a new conversation. */
     fun newSession() {
+        if (actionBusy) return
+        activeModule = null
         val created = sessions.newSession()
         session = created
         preferGpu = created.preferGpu
@@ -1396,8 +1429,7 @@ fun DataEaterScreen(
         aiStatus = if (on) {
             "Answers will be looked up in your documents."
         } else {
-            "The database is off. Answers come from the model's own memory " +
-                "and are not checked against any document."
+            ""
         }
     }
 
@@ -1409,7 +1441,7 @@ fun DataEaterScreen(
      * model if the responder says to, and write down what came back.
      */
     fun send() {
-        if (isBusy || isDatabaseBusy) return
+        if (isBusy || actionBusy || isDatabaseBusy) return
         if (session?.useDatabase != false && database == null) {
             aiStatus = "Choose a database in Settings before asking a question."
             return
@@ -1423,7 +1455,8 @@ fun DataEaterScreen(
         if (typed.isEmpty()) return
 
         val baseContext = if (session?.useDatabase != false) database?.let { "${it.fileName}:${it.manifest.databaseId}" } else "general"
-        val scopedContext = replyBehavior.memoryContext(baseContext ?: "general")
+        val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && active is LiteRtAiEngine && session?.useDatabase != false }
+        val scopedContext = replyBehavior.memoryContext((baseContext ?: "general") + (moduleGuidance?.let { ":module:${it.fingerprint}" } ?: ""))
         val memoryContext = if (active is OpenRouterAiEngine) "online:$scopedContext" else scopedContext
         val requestBehavior = replyBehavior
         val requestHistory = session?.messages.orEmpty().toList()
@@ -1437,9 +1470,11 @@ fun DataEaterScreen(
             contextKey = memoryContext,
             inputBudget = budget,
             textCost = if (active is LiteRtAiEngine) { value -> value.toByteArray(Charsets.UTF_8).size } else { value -> value.length },
-            instructionReserve = if (active is LiteRtAiEngine) requestBehavior.instruction(if (useDatabase) AnswerMode.DATABASE else AnswerMode.GENERAL_KNOWLEDGE).toByteArray(Charsets.UTF_8).size + 128 else 700,
+            instructionReserve = if (active is LiteRtAiEngine) requestBehavior.instruction(if (useDatabase) AnswerMode.DATABASE else AnswerMode.GENERAL_KNOWLEDGE).toByteArray(Charsets.UTF_8).size + 128 + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it).toByteArray(Charsets.UTF_8).size } ?: 0) else 700,
         ).decide(typed, requestHistory, useDatabase, active != null)
-        val replan: ((Int) -> BoundedGeneration.Request)? = if (active is LiteRtAiEngine) { budget -> BoundedGeneration.request(decideWithin(budget)) } else null
+        val replan: ((Int) -> BoundedGeneration.Request)? = if (active is LiteRtAiEngine) { budget ->
+            BoundedGeneration.request(decideWithin(budget)).let { it.copy(prompt = it.prompt + (moduleGuidance?.let { m -> com.dataeater.app.modules.Modules.guidance(m) } ?: "")) }
+        } else null
 
         // The question goes on screen immediately, before any work is done,
         // so the conversation never feels like it swallowed the input.
@@ -1488,7 +1523,7 @@ fun DataEaterScreen(
             is ChatResponder.Decision.FromDatabase -> {
                 commit(userMessage)
                 generate(
-                    prompt = decision.prompt,
+                    prompt = decision.prompt + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it) } ?: ""),
                     answerId = answerId,
                     sources = decision.sources,
                     history = decision.history,
@@ -1501,7 +1536,7 @@ fun DataEaterScreen(
             is ChatResponder.Decision.WithoutDatabase -> {
                 commit(userMessage)
                 generate(
-                    prompt = decision.prompt,
+                    prompt = decision.prompt + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it) } ?: ""),
                     answerId = answerId,
                     sources = emptyList(),
                     answeredWithoutDatabase = true,
@@ -1528,7 +1563,7 @@ fun DataEaterScreen(
                     } else downloads.start(entry)
     }
     val downloadUi = ModelDownloadUiState(models, downloadState, deviceInfo,
-        isBusy || isDatabaseBusy, hasStorageAccess, { requestModelDownload(it) },
+        isBusy || actionBusy || isDatabaseBusy, hasStorageAccess, { requestModelDownload(it) },
         { downloads.cancel() }, { loadModel(it) }, engine?.modelName)
 
     // The back button closes whatever is on top, innermost first.
@@ -1539,20 +1574,53 @@ fun DataEaterScreen(
         showDrawer = false
     }
 
+    fun loadModule(module: com.dataeater.app.modules.Modules.Definition) {
+        if (isBusy || actionBusy || isDatabaseBusy) return
+        val introduction = if (module.actionText != null) com.dataeater.app.modules.PackChatLog.start(module, newMessageId())
+            else ChatMessage(newMessageId(), false, "${module.displayName} loaded. ${module.help}")
+        val updated = sessions.activatePack(module.fingerprint,
+            module.kind != com.dataeater.app.modules.Modules.Kind.ACTION, introduction) ?: return
+        session = updated
+        activeModule = module; packLaunchSerial++
+        showModules = false; showSettings = false; showDrawer = false
+        if (module.database != null) chooseAndRoute(module.database.removeSuffix(".dataeater"))
+    }
+
     val current = session
     val openDatabase = database
 
+    LaunchedEffect(current?.id, current?.moduleFingerprint) {
+        val id = current?.id
+        val fingerprint = current?.moduleFingerprint
+        if (activeModule == null && fingerprint != null) {
+            val restored = withContext(Dispatchers.IO) {
+                com.dataeater.app.modules.ModuleStore(java.io.File(context.filesDir, "modules")).find(fingerprint)
+                    ?: if (hasStorageAccess) DatabaseFiles.findActionPacks().firstOrNull { it.fingerprint == fingerprint } else null
+            }
+            if (session?.id == id) activeModule = restored
+        }
+    }
     when {
+        showModules -> com.dataeater.app.modules.ModulesScreen(availableDatabases, refreshKey = databaseDownload.installed,
+            onBack = { showModules = false },
+            onDownload = { showDatabaseCatalog = true; databaseDownloads.refresh() },
+            onSearchSeveral = { showMultipleDatabases=true },
+            onCreate = { returnToPacks=true;showModules=false;showBuilder=true },
+            onRefresh = { refreshStorageAccess();rescanDatabases() },
+            hasStorageAccess=hasStorageAccess,
+            onGrantStorage={if(Build.VERSION.SDK_INT>=30)storageSettings.launch(ModelFiles.accessSettingsIntent(context)) else readStoragePermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)},
+            onDeleteDatabase={chosen->if(Build.VERSION.SDK_INT<30 && ContextCompat.checkSelfPermission(context,Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){pendingDatabaseDeletion=chosen;databaseDeletePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)}else deleteDatabase(chosen)},
+            onLoad = { loadModule(it) })
         (showBenchmarkChat || benchmarkState.busy) && benchmarkState.run != null && !showBenchmark ->
             com.dataeater.app.benchmark.BenchmarkChat(benchmarks, benchmarkState, downloadState,
                 onBack = { showBenchmarkChat = false; showBenchmark = true })
         showBenchmark -> com.dataeater.app.benchmark.BenchmarkScreen(benchmarks, benchmarkState,
-            models, availableDatabases, canRun = !isBusy && !isDatabaseBusy,
+            models, availableDatabases, canRun = !isBusy && !actionBusy && !isDatabaseBusy,
             onRefresh = { refreshStorageAccess(); rescanDatabases() },
             onRun = {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R && ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                     benchmarkWritePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                } else if (!isBusy && !isDatabaseBusy && benchmarks.start(preferGpu, replyBehavior) {
+                } else if (!isBusy && !actionBusy && !isDatabaseBusy && benchmarks.start(preferGpu, replyBehavior) {
                     val previous = engine; engine = null
                     withContext(Dispatchers.IO) { previous?.close() }
                     aiStatus = "Select a model to resume chatting after benchmarking."
@@ -1568,10 +1636,11 @@ fun DataEaterScreen(
             onDatabaseReady = { file ->
                 showBuilder = false
                 showSettings = false
+                if(returnToPacks){returnToPacks=false;showModules=true}
                 availableDatabases = DatabaseFiles.findAll()
                 choose(file.nameWithoutExtension)
             },
-            onBack = { showBuilder = false },
+            onBack = { showBuilder = false;if(returnToPacks){returnToPacks=false;showModules=true} },
         )
         showHelp -> HelpScreen(onBack = { showHelp = false })
         showSettings -> SettingsScreen(
@@ -1632,7 +1701,7 @@ fun DataEaterScreen(
                 onCancelDownload = { downloads.cancel() },
                 onDownloadModel = { entry -> requestModelDownload(entry) },
                 aiStatus = aiStatus,
-                isBusy = isBusy || isDatabaseBusy,
+                isBusy = isBusy || actionBusy || isDatabaseBusy,
                 isModelBusy = isBusy,
                 isDatabaseBusy = isDatabaseBusy,
                 databaseStatus = databaseStatus,
@@ -1684,6 +1753,8 @@ fun DataEaterScreen(
                 onRemoveOpenRouterKey = { removeOpenRouterKey() },
                 onCreateDatabase = { showBuilder = true },
                 onBenchmark = { rescanModels(); showBenchmark = true },
+                onHelp = { showHelp = true },
+                onActionPacks = { if (!isBusy && !actionBusy && !isDatabaseBusy) showModules = true },
                 onDownloadDatabases = { showDatabaseCatalog = true; databaseDownloads.refresh() },
             ),
             onBack = { showSettings = false },
@@ -1691,7 +1762,7 @@ fun DataEaterScreen(
 
         // Both together, not showUnlock alone: the screen needs a manifest, and
         // a force-unwrapped null here is a crash rather than a wrong screen.
-        showUnlock && lockedDatabase != null -> UnlockScreen(
+        showUnlock && lockedDatabase != null && activeModule?.kind != com.dataeater.app.modules.Modules.Kind.ACTION -> UnlockScreen(
             // A delegated property cannot be smart-cast, so it is read once
             // into a value that can be.
             status = lockedDatabase!!,
@@ -1783,22 +1854,24 @@ fun DataEaterScreen(
 
         current == null -> LoadingScreen()
 
-        else -> SessionDrawer(
+        else -> {
+          val renderChat: @Composable (com.dataeater.app.actions.PackChatBinding?) -> Unit = { packChat ->
+          SessionDrawer(
             visible = showDrawer, sessions = remember(current, sessionListVersion) { sessions.sessions }, activeId = current.id,
-            onSelect = { switchSession(it) }, onNewSession = { newSession() },
+            onSelect = { switchSession(it) }, onNewSession = { if (!actionBusy) newSession() },
             onPin = { id, pinned ->
-                if (isBusy || isDatabaseBusy) false else sessions.setPinned(id, pinned).also { saved ->
+                if (isBusy || actionBusy || isDatabaseBusy) false else sessions.setPinned(id, pinned).also { saved ->
                     if (saved) { sessionListVersion += 1; session = sessions.active }
                 }
             },
             onRename = { id, title ->
-                if (isBusy || isDatabaseBusy) false else sessions.rename(id, title).also { saved ->
+                if (isBusy || actionBusy || isDatabaseBusy) false else sessions.rename(id, title).also { saved ->
                     if (saved) { sessionListVersion += 1; session = sessions.active }
                 }
             },
-            deletionEnabled = !isBusy && !isDatabaseBusy,
+            deletionEnabled = !isBusy && !actionBusy && !isDatabaseBusy,
             onDelete = { id ->
-                if (isBusy || isDatabaseBusy) false else runCatching {
+                if (isBusy || actionBusy || isDatabaseBusy) false else runCatching {
                     val wasActive = session?.id == id
                     val remaining = sessions.delete(id)
                     sessionListVersion += 1
@@ -1810,27 +1883,60 @@ fun DataEaterScreen(
                     true
                 }.getOrDefault(false)
             },
-            onOpen = { focusManager.clearFocus(); keyboard?.hide(); showDrawer = true },
+            onOpen = { if (!actionBusy) { focusManager.clearFocus(); keyboard?.hide(); showDrawer = true } },
             onClose = { showDrawer = false },
-            onOpenHelp = { showDrawer = false; showHelp = true },
         ) {
             ChatScreen(
                 session = current,
                 databaseScope = if (selectedDatabase == DatabaseChoice.ALL) openDatabase?.manifest?.description.orEmpty() else "",
-                models = if (engine is OpenRouterAiEngine) emptyList() else models.map { it.displayName },
-                onOpenOnlineModels = if (engine is OpenRouterAiEngine && !isBusy && !isDatabaseBusy) ({ showOnlineModels = true }) else null,
+                models = if (engine is OpenRouterAiEngine && packChat == null) emptyList() else models.map { it.displayName },
+                onOpenOnlineModels = if (packChat == null && engine is OpenRouterAiEngine && !isBusy && !actionBusy && !isDatabaseBusy) ({ showOnlineModels = true }) else null,
                 loadedModelName = engine?.modelName,
-                isGenerating = isGenerating,
-                aiStatus = aiStatus,
+                isGenerating = isGenerating || packChat?.busy == true,
+                aiStatus = if (packChat?.busy == true) "" else aiStatus,
                 draft = draft,
                 onDraftChange = { draft = it },
-                onSend = { send() },
+                onSend = {
+                    if (packChat != null) {
+                        val text = draft.trim().take(2000)
+                        if (text.isNotEmpty() && !packChat.busy && !isBusy && !isDatabaseBusy) { draft = ""; packChat.send(text) }
+                    } else send()
+                },
+                packActive = packChat != null,
+                packRevision = packChat?.revision.orEmpty(),
+                packWidgets = packChat?.takeIf { it.hasWidgets }?.widgets,
+                packMessage = { message ->
+                    val selected = activeModule
+                    if (packChat != null && selected != null && message.id == com.dataeater.app.modules.PackChatLog.latestStart(current.messages, selected.fingerprint)) {
+                        com.dataeater.app.modules.PackChatCard(packChat.start, !packChat.busy && !isBusy && !isDatabaseBusy, packChat.send)
+                        true
+                    } else false
+                },
+                onOpenModules = { if (!isBusy && !actionBusy && !isDatabaseBusy) showModules = true },
+                modules = (importedModules + availableDatabases.mapNotNull { runCatching { com.dataeater.app.modules.Modules.knowledge(it.file.name) }.getOrNull() })
+                    .distinctBy { it.fingerprint }.filter { com.dataeater.app.modules.PackAvailability(context).enabled(it.fingerprint) && (it.database == null || availableDatabases.any { db -> db.file.name == it.database }) },
+                onChooseModule = { loadModule(it) },
+                onClearModule = {
+                    if (!isBusy && !actionBusy && !isDatabaseBusy) {
+                        sessions.updateSettings(useDatabase = false, moduleFingerprint = null)?.let {
+                            session = it
+                            activeModule = null
+                            aiStatus = ""
+                        }
+                    }
+                },
+                moduleSelectionEnabled = !isBusy && !actionBusy && !isDatabaseBusy,
+                moduleName = if (activeModule?.actionText != null) activeModule!!.displayName else if (!current.useDatabase) "None" else
+                    activeModule?.takeIf { it.database == openDatabase?.fileName }?.name
+                        ?: openDatabase?.fileName?.let { if (it.endsWith(".dataeater")) runCatching { com.dataeater.app.modules.Modules.knowledge(it).name }.getOrDefault("Pack") else "Several packs" } ?: "None",
                 onOpenDrawer = {
+                    if (!actionBusy) {
                     focusManager.clearFocus()
                     keyboard?.hide()
                     showDrawer = true
+                    }
                 },
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = { if (!actionBusy) showSettings = true },
                 onDownloadAi = { showModelCatalog = true },
                 download = downloadState,
                 onChooseModel = { wanted ->
@@ -1862,20 +1968,38 @@ fun DataEaterScreen(
 
 
         }
+          }
+          val action = activeModule?.takeIf { it.actionText != null &&
+              (it.database == null || database?.fileName == it.database && !isDatabaseBusy && !showUnlock) }
+          if (action != null) androidx.compose.runtime.key(current.id, action.fingerprint, packLaunchSerial) {
+              com.dataeater.app.actions.ActionPackRuntime(engine as? LiteRtAiEngine, action,
+                  knowledge = database?.takeIf { it.fileName == action.database }, sessionId = current.id,
+                  ensureLocalModel = { ensurePackLocalModel() },
+                  onMessage = { text, user ->
+                      if (session?.id != current.id || activeModule?.fingerprint != action.fingerprint) false
+                      else {
+                          val saved = sessions.append(ChatMessage(newMessageId(), user, text, contextKey = "action-pack:${action.fingerprint}"))
+                          if (saved != null) session = saved
+                          saved != null
+                      }
+                  }, onBusyChanged = { actionBusy = it }, content = renderChat)
+          } else renderChat(null)
+        }
     }
+
     LaunchedEffect(selectedDatabase, availableDatabases) {
         if (selectedDatabase == DatabaseChoice.ALL && multipleDatabases.isEmpty() && availableDatabases.isNotEmpty()) showMultipleDatabases = true
     }
     if (showMultipleDatabases) com.dataeater.app.ui.MultipleDatabaseDialog(
-        availableDatabases.map { it.displayName }, multipleDatabases, isBusy || isDatabaseBusy,
+        availableDatabases.map { it.displayName }, multipleDatabases, isBusy || actionBusy || isDatabaseBusy,
         onApply = { names ->
             multipleDatabases = names
             DatabaseChoice.rememberSelection(context, names, session?.id)
             showMultipleDatabases = false
-            choose(DatabaseChoice.ALL)
+            sessions.updateSettings(useDatabase=true,moduleFingerprint=null)?.let{session=it;activeModule=null;showModules=false;showSettings=false;choose(DatabaseChoice.ALL)}
         }, onDismiss = { showMultipleDatabases = false },
     )
-    if (showDatabaseCatalog) DatabaseDownloadDialog(databaseCatalog, databaseDownload, availableDatabases,
+    if (showDatabaseCatalog) DatabaseDownloadDialog(databaseCatalog, databaseDownload, if (hasStorageAccess) DatabaseFiles.findAllPacks() else emptyList(),
         hasStorageAccess, databaseDownloads::refresh, { entry ->
             pendingDatabaseDownload = entry
             if (!hasStorageAccess) {

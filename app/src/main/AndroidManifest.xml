@@ -6,11 +6,13 @@
          On-device inference, retrieval, building and licensing remain local. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Reading the visible folder /sdcard/DataEater, where the user puts
-         AI models. On Android 11+ this is the "all files access"
+         AI models, and for the Beta Downloads Sorter's confirmed moves
+         within Downloads. On Android 11+ this is the "all files access"
          permission. DataEater needs to read whole model files, which is why
          it is declared openly instead of hiding behind a file picker.
          See SECURITY.md. -->
@@ -46,6 +48,7 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.benchmark-files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/benchmark_paths" />
         </provider>
+        <service android:name=".actions.SorterService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".builder.BuilderService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- Needed by LiteRT-LM when it runs the model on the GPU.
              required="false" means the app still installs on devices that

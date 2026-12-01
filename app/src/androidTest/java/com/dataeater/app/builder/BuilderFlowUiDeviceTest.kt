@@ -18,9 +18,10 @@ class BuilderFlowUiDeviceTest {
     @Test fun downloadsAndSimplifiedBuilderAreReachable() {
         compose.waitUntil(timeoutMillis = 30_000) { compose.onAllNodesWithContentDescription("Settings", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Settings", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Download databases").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Change Database", useUnmergedTree = true).performScrollTo().performClick()
-        compose.onNodeWithText("Download databases").performScrollTo().performClick()
+        compose.onNodeWithText("Download knowledge packs").assertDoesNotExist()
+        compose.onNodeWithText("Pack settings").performScrollTo().performClick()
+        compose.onNodeWithText("Manage knowledge packs").performScrollTo().performClick()
+        compose.onNodeWithText("Download knowledge packs").performScrollTo().performClick()
         // Keep UI verification independent of GitHub availability; no transfer is started.
         val instrument = InstrumentationRegistry.getInstrumentation()
         val downloads = com.dataeater.app.data.DatabaseDownloads.get(instrument.targetContext)
@@ -40,7 +41,8 @@ class BuilderFlowUiDeviceTest {
         compose.onNodeWithText("Hide description").assertDoesNotExist()
         compose.onNodeWithText(description).assertDoesNotExist()
         compose.onNodeWithText("Done").performClick()
-        compose.onNodeWithText("Create database").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Create knowledge pack").performScrollTo().performClick()
         compose.onNodeWithText("Choose files").assertIsDisplayed()
         compose.onNodeWithContentDescription("Encrypt").assertIsDisplayed()
         compose.onNodeWithContentDescription("Optimise with LLM").performClick()

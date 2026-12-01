@@ -10,19 +10,32 @@ import java.security.MessageDigest
 
 /** CPU-only OCR. Use on a worker thread; each session owns its native instance. */
 class OfflineOcr private constructor(private val api: TessBaseAPI) : Closeable {
-    data class Result(val text: String, val confidence: Int, val truncated: Boolean)
+    data class Line(val text:String,val x:Int,val y:Int,val width:Int,val height:Int)
+    data class Result(val text: String, val confidence: Int, val truncated: Boolean,val lines:List<Line> = emptyList())
     fun recognise(bitmap: Bitmap): String = recognisePage(bitmap).let { OcrPolicy.usableText(it.text, it.confidence) }
 
     /** Full-page extraction has a separate bound from the short naming excerpt. */
-    fun recognisePage(bitmap: Bitmap): Result {
+    fun recognisePage(bitmap: Bitmap,captureLayout:Boolean=false): Result {
         require(!bitmap.isRecycled && bitmap.width.toLong() * bitmap.height <= OcrPolicy.MAX_PIXELS && maxOf(bitmap.width, bitmap.height) <= OcrPolicy.MAX_EDGE)
         return try {
             api.setImage(bitmap)
             val text = api.getUTF8Text().orEmpty()
             val confidence = api.meanConfidence()
             val clean = text.filter { it == '\n' || it == '\t' || !it.isISOControl() }.trim()
+            val lines=mutableListOf<Line>()
+            if(captureLayout && confidence in OcrPolicy.MIN_CONFIDENCE..100) {
+                val iterator=api.resultIterator
+                if(iterator!=null)try {
+                    val level=TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE;iterator.begin()
+                    do {
+                        val value=iterator.getUTF8Text(level).orEmpty().trim();val box=iterator.getBoundingBox(level)
+                        if(value.isNotBlank() && value.length<=220 && box.size==4 && iterator.confidence(level)>=OcrPolicy.MIN_CONFIDENCE)
+                            lines+=Line(value,box[0],box[1],(box[2]-box[0]).coerceAtLeast(0),(box[3]-box[1]).coerceAtLeast(0))
+                    }while(lines.size<200 && iterator.next(level))
+                }finally{iterator.delete()}
+            }
             Result(if (confidence in OcrPolicy.MIN_CONFIDENCE..100) clean.take(MAX_PAGE_TEXT) else "",
-                confidence.coerceIn(0, 100), clean.length > MAX_PAGE_TEXT)
+                confidence.coerceIn(0, 100), clean.length > MAX_PAGE_TEXT,lines)
         } finally { api.clear() }
     }
     override fun close() { api.recycle() }

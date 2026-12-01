@@ -1,3 +1,13 @@
+# 0.2.0.1
+
+- Packs bring document search and supported phone tools into the same chat.
+- File sorter reviews all eligible PDFs with local AI and automatic offline OCR.
+- Review up to 15 suggestions and apply only checked changes.
+- Review progress belongs to each chat; new sessions start fresh.
+- Unified model and pack management; Help moved into Settings.
+- Three text sizes; Large uses the former Largest size.
+- Pack downloads now use DataEater-Packs.
+
 # DataEater 0.1.7.8 — 13 November 2026
 
 Offline English/Russian OCR for scanned-PDF database creation, optimisation packages and page-level quality provenance. Includes accumulated stable interface improvements: session pin/rename menus and dedicated model/database settings screens. Android version code22; existing signing certificate. Modules and folder sorter remain in the separate Beta app.

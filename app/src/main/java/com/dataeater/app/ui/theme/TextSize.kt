@@ -6,49 +6,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
-/**
- * How large the text is.
- *
- * WHY AN ENUM AND NOT A SLIDER
- * ----------------------------
- * A slider offers more precision than this needs and less predictability. Four
- * named sizes are remembered as words rather than numbers, which matters when
- * the setting has to survive a reinstall of somebody's muscle memory.
- *
- * WHY THIS IS WORTH HAVING AT ALL
- * -------------------------------
- * The intended reader is a technician on a phone, outdoors, possibly wearing
- * gloves, possibly with the sun on the screen. The default size is right for
- * somebody sitting at a desk and wrong for them. Android's own font-size
- * setting would cover this, but it is set once for every app and DataEater's
- * text is small by design — citations and page numbers are `labelSmall`.
- *
- * WHAT IT DOES NOT CHANGE
- * -----------------------
- * Padding and icon sizes are left alone. Scaling those as well would push the
- * control row off the edge of a narrow screen, and the earlier bug where the
- * database switch fell off the right edge was caused by exactly that kind of
- * over-eager scaling.
- */
+/** App text choices; the former Largest preference migrates to Large. */
 enum class TextSize(val scale: Float, val label: String) {
-
-    /** Smaller than default. For a small screen, or a preference. */
     SMALL(0.85f, "Small"),
-
-    /** The shipped size. */
     DEFAULT(1.0f, "Default"),
-
-    /** For reading a phone at arm's length, or in bright light. */
-    LARGE(1.15f, "Large"),
-
-    /**
-     * For genuinely difficult conditions.
-     *
-     * Capped at 1.3 rather than open-ended: past that the composer's send
-     * button and the control row no longer fit, and a setting that breaks the
-     * screen is not a setting anybody should offer.
-     */
-    LARGEST(1.3f, "Largest");
+    LARGE(1.3f, "Large");
 
     /** The scale for the next size up, or this one if already the largest. */
     val larger: TextSize
@@ -61,7 +23,7 @@ enum class TextSize(val scale: Float, val label: String) {
     companion object {
         /** The stored value, or [DEFAULT] if nothing was ever chosen. */
         fun fromName(name: String?): TextSize =
-            entries.firstOrNull { it.name == name } ?: DEFAULT
+            if (name == "LARGEST") LARGE else entries.firstOrNull { it.name == name } ?: DEFAULT
     }
 }
 

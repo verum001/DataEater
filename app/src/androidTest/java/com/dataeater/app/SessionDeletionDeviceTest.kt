@@ -41,24 +41,28 @@ class SessionDeletionDeviceTest {
                             active.value = controller.delete(it).id
                             visible.value = controller.sessions
                             true
-                        }, onOpen = {}, onClose = {}, onOpenHelp = {}) { Text("Test chat") }
+                        }, onOpen = {}, onClose = {}) { Text("Test chat") }
                 }
             }
-            compose.onNodeWithTag("delete-session-${first.id}").performClick()
+            compose.onNodeWithTag("session-row-${first.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Cancel").performClick()
             assertNotNull(store.find(first.id))
-            compose.onNodeWithTag("delete-session-${second.id}").performClick()
+            compose.onNodeWithTag("session-row-${second.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
-            compose.onNodeWithTag("delete-session-${second.id}").assertDoesNotExist()
+            compose.onNodeWithTag("session-row-${second.id}").assertDoesNotExist()
             assertEquals(third.id, controller.active!!.id)
             assertNull(store.find(second.id))
-            compose.onNodeWithTag("delete-session-${third.id}").performClick()
+            compose.onNodeWithTag("session-row-${third.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
-            compose.onNodeWithTag("delete-session-${third.id}").assertDoesNotExist()
+            compose.onNodeWithTag("session-row-${third.id}").assertDoesNotExist()
             assertEquals(first.id, controller.active!!.id)
-            compose.onNodeWithTag("delete-session-${first.id}").performClick()
+            compose.onNodeWithTag("session-row-${first.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
-            compose.onNodeWithTag("delete-session-${first.id}").assertDoesNotExist()
+            compose.onNodeWithTag("session-row-${first.id}").assertDoesNotExist()
             val restarted = SessionController(store)
             assertTrue(restarted.start().messages.isEmpty())
             assertEquals(1, restarted.sessions.size)
@@ -80,17 +84,20 @@ class SessionDeletionDeviceTest {
             compose.waitUntil { store.all().count { it.id !in before } == 2 }
             val current = store.all().first { it.id !in before && it.id != background.id }
             compose.onNodeWithContentDescription("Sessions").performClick()
-            compose.onNodeWithTag("delete-session-${background.id}").performClick()
+            compose.onNodeWithTag("session-row-${background.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Cancel").performClick()
-            compose.onNodeWithTag("delete-session-${background.id}").assertExists()
-            compose.onNodeWithTag("delete-session-${background.id}").performClick()
+            compose.onNodeWithTag("session-row-${background.id}").assertExists()
+            compose.onNodeWithTag("session-row-${background.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
-            compose.onNodeWithTag("delete-session-${background.id}").assertDoesNotExist()
-            compose.onNodeWithTag("delete-session-${current.id}").assertExists()
+            compose.onNodeWithTag("session-row-${background.id}").assertDoesNotExist()
+            compose.onNodeWithTag("session-row-${current.id}").assertExists()
             assertNull(store.find(background.id))
-            compose.onNodeWithTag("delete-session-${current.id}").performClick()
+            compose.onNodeWithTag("session-row-${current.id}").performTouchInput { longClick() }
+            compose.onNodeWithText("Remove").performClick()
             compose.onNodeWithText("Delete", useUnmergedTree = true).performClick()
-            compose.onNodeWithTag("delete-session-${current.id}").assertDoesNotExist()
+            compose.onNodeWithTag("session-row-${current.id}").assertDoesNotExist()
             assertNull(store.find(current.id))
         } finally {
             store.all().filter { it.id !in before }.forEach { store.delete(it.id) }

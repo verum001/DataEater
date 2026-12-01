@@ -1,6 +1,8 @@
-# Offline scanned-PDF recognition
+# Offline OCR — experimental Beta
 
-OCR recognises printed text in PDF page images during database creation. It runs offline in English, Russian or both. The standalone desktop builder still needs external OCR.
+OCR recognises printed text in page images. Beta supports scanned PDF database
+creation and first-page filename suggestions inside Action Packs. The stable app
+and standalone desktop builder retain their existing extraction behaviour.
 
 ## Create a database
 
@@ -38,6 +40,15 @@ copies, fingerprints, page markers and OCR provenance stay in the review package
 Continue after optimisation uses the reviewed text; it does not repeat recognition.
 OCR is independent of optional LLM optimisation. Nothing is uploaded automatically.
 
+## PDF filename suggestions
+
+After scanning a selected local folder in Action Packs, choose PDFs, allow page
+reading and optionally enable **Use OCR for scanned pages (offline)**. Choose the
+language, then suggest names using the loaded on-device language model. This
+separate preview still uses only three pages and 6,000 characters per PDF, the
+64 MiB input limit, and its own thin-text heuristic (24 letters/digits). File
+renaming and other Action Pack mutations remain disabled.
+
 ## Accuracy and privacy
 
 Language data is bundled. OCR makes no network requests and needs no account.
@@ -61,4 +72,7 @@ Leptonica 1.87.0. Language-file commits, sizes and hashes are recorded alongside
 the assets. Existing cached language files are verified and repaired atomically
 from the bundled assets before use.
 
-OCR runtime code and language assets are available for source review. F-Droid inclusion and reproducible signing remain subject to the normal release checks.
+This approach makes the OCR sources and assets available for F-Droid review.
+It does not certify inclusion or reproducible signing; the final promoted release
+and build recipe still need their normal checks. Stable app/F-Droid metadata is
+not changed by this experimental Beta integration.

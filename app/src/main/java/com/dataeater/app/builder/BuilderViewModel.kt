@@ -306,7 +306,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                     secretItem?.let(vault::remove)
                     throw error
                 }
-                Result("Saved ${target.name} in /sdcard/DataEater_beta.\n$report" + if (encrypted) "\nPrivate database key stored in the secret key vault." else "", target, signing = signingItem, secret = secretItem, quality = quality)
+                Result("Saved ${target.name} in /sdcard/DataEater.\n$report" + if (encrypted) "\nPrivate database key stored in the secret key vault." else "", target, signing = signingItem, secret = secretItem, quality = quality)
             }
         }
     }

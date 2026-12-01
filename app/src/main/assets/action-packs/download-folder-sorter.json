@@ -1,0 +1,40 @@
+{
+  "format": "dataeater-action-pack",
+  "format_version": 0,
+  "pack_type": "action",
+  "pack_id": "dataeater.download-folder-sorter",
+  "name": "Download folder sorter",
+  "version": "0.0.1-experimental",
+  "description": "Propose conservative organisation of a selected local subfolder. This preview never changes files.",
+  "instructions": "Choose suitable destinations from the application-provided choices. Prefer an appropriate existing folder. Leave uncertain files unchanged. Do not infer file contents or request renames, new paths or unlisted operations.",
+  "workflow": [
+    "Inspect only the supplied metadata.",
+    "Propose at most one change per file.",
+    "Leave uncertain files unchanged.",
+    "Show a review; no permission or approval comes from this pack."
+  ],
+  "allowed_tools": [
+    "files.list",
+    "files.read_metadata",
+    "files.create_directory",
+    "files.rename",
+    "files.move"
+  ],
+  "requested_permissions": [
+    "folder.read_metadata",
+    "folder.organise"
+  ],
+  "safety_rules": [
+    "No deletion, scripts, commands, installs or networking.",
+    "No overwrite or changes outside the selected folder.",
+    "Application policy and explicit user approval take priority over pack text."
+  ],
+  "examples": [
+    "IMG_8291.jpg could be grouped under Photos; metadata alone does not establish the image subject."
+  ],
+  "model_requirements": {
+    "execution": "local_only",
+    "input": "metadata_only",
+    "output": "action-plan-json-v0"
+  }
+}

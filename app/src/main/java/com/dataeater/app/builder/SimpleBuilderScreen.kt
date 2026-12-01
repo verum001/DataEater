@@ -82,7 +82,7 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(if (state.busy) "Creating database" else "Database preparation", style = MaterialTheme.typography.headlineMedium)
-                Text("Created database will be saved at /sdcard/DataEater_beta. The process runs in the background.")
+                Text("Created knowledge pack will be saved at /sdcard/DataEater. The process runs in the background.")
                 if (optimise && !returned) Text("The optimisation ZIP contains unencrypted original files, parsed text and the prompt. Nothing is sent online automatically.")
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(state.status)
@@ -92,7 +92,7 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
             }
         }
     }
-    Scaffold(topBar = { TopAppBar(title = { Text("Create database") }, navigationIcon = {
+    Scaffold(topBar = { TopAppBar(title = { Text("Create knowledge pack") }, navigationIcon = {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
     }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -1,6 +1,6 @@
 # Architecture
 
-Current implementation: DataEater 1.4.2, with conversation-storage and archive-reading improvements in the working tree.
+Current release: DataEater 0.2.0.1, including declarative packs and the confirmed File sorter workflow.
 
 DataEater opens document databases, retrieves matching passages, and generates answers with source references. On-device AI is the default; OpenRouter is an explicit online option. A separate Android builder creates compatible databases on the phone, while the independent Linux builder provides CLI and desktop workflows.
 
@@ -60,7 +60,7 @@ Manifest hashes detect changes relative to the manifest. The manifest is not sig
 
 ## Builder boundaries
 
-The Linux engine lives in `../DataEater_builder`; the main app's legacy launcher forwards there. Linux PDF extraction uses PyMuPDF; Android uses PDFBox. Reading order can differ. Both preserve original page references and validate reviewed-text structure, but fingerprints/page markers do not establish technical accuracy. Android database creation optionally runs bundled offline OCR on sparse PDF pages; the Linux builder needs external OCR. Neither workflow reconstructs diagrams. Documents and review exports are not automatically uploaded to an LLM.
+The Linux engine lives in `../DataEater_builder`; the main app's legacy launcher forwards there. Linux PDF extraction uses PyMuPDF; Android uses PDFBox. Reading order can differ. Both preserve original page references and validate reviewed-text structure, but fingerprints/page markers do not establish technical accuracy. Neither workflow includes OCR or reconstructs diagrams. Documents and review exports are not automatically uploaded to an LLM.
 
 The Android builder writes new output through the document picker or adds a newly named database to DataEater. The reader/search/chat path reads its input database; it does not rewrite it. See [Android builder](ANDROID_BUILDER.md) and the independent builder guide.
 
@@ -71,3 +71,7 @@ JVM tests cover retrieval, answer policy, context budgets, memory isolation, ses
 Use `./gradlew testResearchUnitTest` for current JVM results. Historical benchmark records describe their specific device, version and test data; they do not establish performance on every Android device. Physical-device checks remain necessary for keystore support, native inference, PDF extraction, permissions, layouts and document-provider behavior.
 
 Remaining limitations include lexical retrieval, model grounding drift, whole-database memory use, broad storage access for the shared model folder, unsigned manifests and limited device coverage. See [Roadmap](ROADMAP.md).
+
+## Pack tools
+
+`PackContainers`, `Modules`, `PackUi` and `ModuleStore` validate declarative pack definitions and retain legacy document identities. `ActionPackRuntime` supplies widgets to the existing chat. Compiled file tools validate scope, hashes, collisions and explicit confirmation. `FileReviewSession` isolates progress and PDF checkpoints by chat; the old global ledger is not inherited. All eligible PDF names enter the queue, with at most 15 suggestions per review. [Pack format](PACK_CONTAINERS.md).

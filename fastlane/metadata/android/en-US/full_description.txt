@@ -1,20 +1,9 @@
-DataEater lets you ask AI questions about documents and receive answers with document, section and page references. Local inference, document search and database creation run on your Android device.
+Local AI chat, document search and supported phone tools in one Android app.
 
-<b>Features</b>
-<ul>
-<li>Chat with compatible local AI models.</li>
-<li>Search one or several DataEater knowledge databases.</li>
-<li>Choose strict, balanced or flexible document grounding.</li>
-<li>Create databases from PDF, text and Markdown files on the phone, with optional offline English/Russian OCR for scanned pages.</li>
-<li>Open encrypted databases with signed, device-bound access codes.</li>
-<li>Compare installed models with local benchmark reports.</li>
-<li>Save conversations and copy answers and citations.</li>
-</ul>
+Download a compatible .litertlm model and a .dataeater pack in Settings. Document packs provide source passages and page references; File sorter proposes names and organisation from PDF pages using local AI and automatic offline OCR. Review up to 15 suggestions and confirm only selected changes. Review progress is separate for each chat.
 
-No model or manual is bundled. You can add compatible model files yourself or explicitly download a model from Hugging Face. Downloaded models have their own publishers and licences and are not distributed or reviewed by F-Droid. After a model is installed, local chat works offline.
+Create document packs on the phone, encrypt private collections, generate device-bound Unlock Codes and compare models with local benchmarks.
 
-Optional OpenRouter support requires your own API key. Online mode sends the messages you enter to OpenRouter and its selected model provider. Database excerpts are shared only after a separate opt-in. The app contains no advertising, telemetry or analytics.
+No model or manual is bundled. Downloads contact Hugging Face or GitHub. Optional OpenRouter uses your own key; document sharing requires separate approval. Local AI, OCR and pack tools work offline. No advertising or analytics.
 
-Model and database downloads require internet access. DataEater requests broad storage access so it can read large model and database files in the visible DataEater folder. Private chats, API keys and database creator keys are excluded from Android backups.
-
-Android 8.0 or later and a 64-bit ARM64 or x86-64 device are required. Encrypted access-code unlocking requires Android 12 or later. Memory and storage requirements depend on the selected model.
+Android 8+ and ARM64 or x86-64 are required. File sorter requires Android 10+; model memory needs vary. Broad storage access is used for model/pack files and explicitly confirmed file operations. Private keys and chats are excluded from Android backups. Review technical answers and proposed names; models and OCR can be wrong.
