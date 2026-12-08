@@ -14,6 +14,10 @@ litertlm = "0.17.1"
 # implementation so licence tests can run without a phone.
 json = "20231013"
 
+# Research-only CPU embeddings; absent from production release dependencies.
+# ONNX Runtime is MIT, source https://github.com/microsoft/onnxruntime.
+onnxruntime = "1.23.2"
+
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -42,6 +46,9 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 # down here rather than left in a commit message.
 androidx-compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core" }
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
+
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+onnxruntime-host = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }

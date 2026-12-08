@@ -39,3 +39,7 @@ codecs are not shipped by this module.
 Bundled English and Russian OCR data comes from the official `tessdata_fast`
 repository under Apache-2.0. Its licence, revision and SHA-256 hashes are in
 `app/src/main/assets/ocr/`. No Google Play Services or proprietary OCR SDK is used.
+
+## Optional retrieval research
+
+ONNX Runtime1.23.2 (MIT) is a research-build-only dependency, absent from the production release. Its licence is retained in app/src/research/assets/notices/. Host preparation uses separately installed NumPy, tokenizers, safetensors and ONNX Runtime under their upstream terms; no binaries are vendored. Optional embedding weights retain their publishers’ Apache-2.0 licences and are not redistributed. The XQuAD-derived benchmark is separately CC BY-SA4.0 with full attribution/licence in benchmarks/retrieval/; original fictional supplements and app code remain Apache-2.0. See docs/RETRIEVAL_EXPERIMENT.md.

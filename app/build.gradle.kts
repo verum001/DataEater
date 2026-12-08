@@ -48,6 +48,9 @@ android {
 }
 
 dependencies {
+    // Optional adapter exists only in isolated research APKs. No production model/runtime download.
+    "researchImplementation"(libs.onnxruntime.android)
+    "testResearchRuntimeOnly"(libs.onnxruntime.host)
     // Offline OCR, built from the pinned vendored native sources.
     implementation(project(":ocr-native"))
     implementation(platform(libs.androidx.compose.bom))

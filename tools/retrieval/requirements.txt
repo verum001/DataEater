@@ -1,0 +1,5 @@
+# Optional host model preparation/parity validation; Android pins its own research runtime.
+onnxruntime==1.23.2
+tokenizers==0.22.1
+numpy==2.2.6
+safetensors==0.7.0
