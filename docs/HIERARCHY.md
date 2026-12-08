@@ -24,7 +24,7 @@ A hierarchy object has `version: 1`, the existing `source_id`, `total_pages` and
 | `id`, `parent_id` | Source-local identity and parent; document root has a null parent |
 | `kind` | document, chapter, section, subsection, paragraph, table, figure or procedure |
 | `title` | Navigation label, separate from factual evidence |
-| `page_start`, `page_end` | Inclusive **physical** source pages, starting at1 |
+| `page_start`, `page_end` | Inclusive **physical** bounds of linked content, starting at1; not a guarantee of complete section coverage |
 | `status` | publisher, reviewed or candidate |
 | `origin` | bookmark, manual, heading, numbering, typography, OCR or legacy |
 | `passage_ids` | Direct references to original passages; no duplicated body text |
