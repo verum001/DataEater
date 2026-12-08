@@ -111,7 +111,7 @@ class BuilderFiles(private val context: Context) {
                 return PDDocument.load(source, memory).use { document ->
                     require(document.currentAccessPermission.canExtractContent()) { "This PDF does not permit text extraction." }
                     require(document.numberOfPages in 1..10000) { "The PDF has too many pages. Split it into smaller documents." }
-                    val headings = sortedMapOf<Int, String>(); var outlineCount = 0
+                    val headings = sortedMapOf<Int, LinkedHashMap<String, String>>(); var outlineCount = 0
                     fun outline(first: PDOutlineItem?, parents: List<String>, depth: Int) {
                         require(depth <= 24) { "The PDF outline is too deeply nested." }
                         var item = first
@@ -122,7 +122,7 @@ class BuilderFiles(private val context: Context) {
                                 val page = item.findDestinationPage(document)
                                 if (page != null) {
                                     val index = document.pages.indexOf(page) + 1
-                                    if (index > 0) headings[index] = chain.joinToString(" > ").take(2000)
+                                    if (index > 0 && label.isNotEmpty()) headings.getOrPut(index) { linkedMapOf() }[label] = chain.joinToString(" > ").take(2000)
                                 }
                             } catch (_: java.io.IOException) { /* A broken bookmark must not change extracted facts. */ }
                             outline(item.firstChild, chain, depth + 1)
@@ -135,7 +135,7 @@ class BuilderFiles(private val context: Context) {
                     val ocr = ocrLanguage?.let { BuilderPdfOcr(context, source, it) }
                     try {
                         for (index in 1..document.numberOfPages) {
-                            BuilderCore.checkpoint(); if (headings.containsKey(index)) contextPath = headings.getValue(index)
+                            BuilderCore.checkpoint(); val paths = headings[index].orEmpty()
                             progress(index, document.numberOfPages, false)
                             stripper.startPage = index; stripper.endPage = index
                             val native = clean(stripper.getText(document))
@@ -153,7 +153,8 @@ class BuilderFiles(private val context: Context) {
                             require(textBytes <= BuilderCore.MAX_TEXT_BYTES) { "This PDF has too much text to build safely on the phone. Split it into smaller documents." }
                             metrics.add(BuilderQuality.Metric(index, text.length, size, reading))
                             // Short accepted OCR title/label pages also keep their original page number.
-                            if (text.length >= 100 || reading?.status == "used") pages.add(BuilderCore.Page(index, text, context = contextPath)) else omitted++
+                            if (text.length >= 100 || reading?.status == "used") pages.add(BuilderCore.Page(index, text, paths = paths, context = contextPath)) else omitted++
+                            paths.values.lastOrNull()?.let { contextPath = it }
                         }
                     } finally { ocr?.close() }
                     val sparse = pages.isEmpty() || pages.sumOf { it.text.length }.toLong() / document.numberOfPages < 200
@@ -164,7 +165,7 @@ class BuilderFiles(private val context: Context) {
                     val warning = warnings.joinToString("\n")
                     val metadata = document.documentInformation.title.orEmpty().trim()
                     val chosen = metadata.takeIf { it.length > 6 && it.any(Char::isLowerCase) } ?: title
-                    BuilderCore.Document(chosen, input.name, fingerprint, document.numberOfPages, omitted, pages, warning, pageMetrics = metrics)
+                    BuilderCore.Document(chosen, input.name, fingerprint, document.numberOfPages, omitted, pages, warning, pageMetrics = metrics, hierarchyOrigin = "bookmark")
                 }
             }
             require(source.length() <= BuilderCore.MAX_TEXT_BYTES) { "This text document is too large. Split it into smaller files." }

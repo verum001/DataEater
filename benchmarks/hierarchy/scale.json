@@ -1,0 +1,14 @@
+{
+  "passages": 5000,
+  "nodes": 601,
+  "metadata_bytes": 136992,
+  "scope": "Invented scalability mechanics; no retrieval quality inference.",
+  "lexical": {
+    "median_ms": 330.65993900004287,
+    "median_python_peak_bytes": 11657134
+  },
+  "hierarchy_only": {
+    "median_ms": 78.68884899994555,
+    "median_python_peak_bytes": 420290
+  }
+}
