@@ -1,0 +1,194 @@
+{
+  "cases": [
+    {
+      "id": "q1",
+      "query": "cover bolts 80 Nm",
+      "primary": "mx3",
+      "parents": [
+        "mx2",
+        "mx1"
+      ],
+      "primary_results": [
+        "mx3"
+      ],
+      "expanded_results": [
+        "mx3",
+        "mx2",
+        "mx1"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 2,
+      "added_chars": 664
+    },
+    {
+      "id": "q2",
+      "query": "washer cracks",
+      "primary": "mx4",
+      "parents": [
+        "mx2",
+        "mx1"
+      ],
+      "primary_results": [
+        "mx4"
+      ],
+      "expanded_results": [
+        "mx4",
+        "mx2",
+        "mx1"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 2,
+      "added_chars": 664
+    },
+    {
+      "id": "q3",
+      "query": "training buzzer rating",
+      "primary": "mx6",
+      "parents": [
+        "mx5"
+      ],
+      "primary_results": [
+        "mx6",
+        "mx2",
+        "mx1"
+      ],
+      "expanded_results": [
+        "mx6",
+        "mx2",
+        "mx1",
+        "mx5"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 1,
+      "added_chars": 320
+    },
+    {
+      "id": "q4",
+      "query": "lamp connector Figure 2",
+      "primary": "mx7",
+      "parents": [
+        "mx5"
+      ],
+      "primary_results": [
+        "mx7",
+        "mx6"
+      ],
+      "expanded_results": [
+        "mx7",
+        "mx6",
+        "mx5"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 1,
+      "added_chars": 320
+    },
+    {
+      "id": "q5",
+      "query": "болты крышки 60 Нм",
+      "primary": "ru3",
+      "parents": [
+        "ru2",
+        "ru1"
+      ],
+      "primary_results": [
+        "ru3",
+        "ru2",
+        "ru4"
+      ],
+      "expanded_results": [
+        "ru3",
+        "ru2",
+        "ru4",
+        "ru1"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 1,
+      "parents_after": 2,
+      "added_chars": 313
+    },
+    {
+      "id": "q6",
+      "query": "Осмотрите шайбу трещин",
+      "primary": "ru4",
+      "parents": [
+        "ru2",
+        "ru1"
+      ],
+      "primary_results": [
+        "ru4"
+      ],
+      "expanded_results": [
+        "ru4",
+        "ru2",
+        "ru1"
+      ],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 2,
+      "added_chars": 629
+    },
+    {
+      "id": "q7",
+      "query": "fuse F99",
+      "primary": null,
+      "parents": [],
+      "primary_results": [],
+      "expanded_results": [],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 0,
+      "added_chars": 0
+    },
+    {
+      "id": "q8",
+      "query": "xylophonic unobtainium",
+      "primary": null,
+      "parents": [],
+      "primary_results": [],
+      "expanded_results": [],
+      "primary_hit": true,
+      "unchanged_primary": true,
+      "parents_before": 0,
+      "parents_after": 0,
+      "added_chars": 0
+    }
+  ],
+  "primary_hits": 8,
+  "primary_unchanged": true,
+  "parent_links_total": 10,
+  "parent_links_before": 1,
+  "parent_links_after": 10,
+  "pack_with_bytes": 2429,
+  "pack_without_bytes": 1877,
+  "optional_uncompressed_bytes": 2590,
+  "index_without": {
+    "median_ms": 1.3956160000816453,
+    "median_python_peak_bytes": 44517
+  },
+  "index_with": {
+    "median_ms": 3.0023879999134806,
+    "median_python_peak_bytes": 49441
+  },
+  "search": {
+    "lexical": {
+      "median_ms": 0.01918300006309437,
+      "p95_ms": 0.03453400017860986
+    },
+    "parent_context": {
+      "median_ms": 0.027579000061450643,
+      "p95_ms": 0.036956000030841096
+    }
+  },
+  "scope": "Eight invented validation questions, not independently validated accuracy evidence. Python allocations exclude native/runtime memory. Host only; no phone/battery evidence."
+}

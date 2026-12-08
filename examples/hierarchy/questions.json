@@ -1,0 +1,10 @@
+[
+ {"id":"q1","query":"cover bolts 80 Nm","primary":"mx3","parents":["mx2","mx1"]},
+ {"id":"q2","query":"washer cracks","primary":"mx4","parents":["mx2","mx1"]},
+ {"id":"q3","query":"training buzzer rating","primary":"mx6","parents":["mx5"]},
+ {"id":"q4","query":"lamp connector Figure 2","primary":"mx7","parents":["mx5"]},
+ {"id":"q5","query":"болты крышки 60 Нм","primary":"ru3","parents":["ru2","ru1"]},
+ {"id":"q6","query":"Осмотрите шайбу трещин","primary":"ru4","parents":["ru2","ru1"]},
+ {"id":"q7","query":"fuse F99","primary":null,"parents":[]},
+ {"id":"q8","query":"xylophonic unobtainium","primary":null,"parents":[]}
+]

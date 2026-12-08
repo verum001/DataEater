@@ -21,7 +21,7 @@ object BuilderCore {
     data class Page(val number: Int, val text: String, val paths: Map<String, String> = emptyMap(), val context: String = "")
     data class Document(val title: String, val filename: String, val fingerprint: String, val totalPages: Int,
         val omitted: Int, val pages: List<Page>, val warning: String = "", val id: String = "", val pageMetrics: List<BuilderQuality.Metric> = emptyList(),
-        val reviewChanges: List<BuilderQuality.Change> = emptyList())
+        val reviewChanges: List<BuilderQuality.Change> = emptyList(), val hierarchyOrigin: String = "legacy")
     data class Options(val name: String, val description: String = "", val language: String = "en",
         val license: String = "unknown", val publisher: String = "", val targetChars: Int = 700)
     data class Passage(val text: String, val page: Int, val section: String, val context: String)
@@ -101,21 +101,32 @@ object BuilderCore {
     fun writeDatabase(documents: List<Document>, options: Options, output: File): String {
         require(options.name.isNotBlank()) { "Enter a database name." }
         require(documents.sumOf { it.pages.sumOf { p -> p.text.toByteArray().size.toLong() } } <= MAX_TEXT_BYTES) { "This collection is too large to build on a phone. Split it into smaller databases." }
-        val sources = JSONArray(); val text = StringBuilder(); var count = 0
+        val sources = JSONArray(); val text = StringBuilder(); var count = 0; var hierarchyBytes = 0L
         val quality = BuilderQuality.report(documents, options)
         for ((index, document) in documents.withIndex()) {
             checkpoint(); if (document.pages.isEmpty()) continue
             val sid = document.id.ifBlank { "s${index + 1}" }
-            sources.put(JSONObject().put("id", sid).put("title", document.title).put("publisher", options.publisher)
+            val source = JSONObject().put("id", sid).put("title", document.title).put("publisher", options.publisher)
                 .put("language", options.language).put("license", options.license)
                 .put("preparation_quality", quality.getJSONArray("documents").getJSONObject(index))
-                .put("year", Regex("(?:19|20)\\d{2}").find(document.filename)?.value?.toInt() ?: 0))
+                .put("year", Regex("(?:19|20)\\d{2}").find(document.filename)?.value?.toInt() ?: 0)
+            val structureChunks = JSONArray()
             for (passage in passages(document.pages, options.targetChars)) {
                 count++
-                text.append(JSONObject().put("id", "c%03d".format(count)).put("source_id", sid).put("section", passage.section)
-                    .put("page", passage.page).put("lang", options.language).put("text", passage.text).put("search_context", passage.context)).append('\n')
+                val chunk = JSONObject().put("id", "c%03d".format(count)).put("source_id", sid).put("section", passage.section)
+                    .put("page", passage.page).put("lang", options.language).put("text", passage.text).put("search_context", passage.context)
+                text.append(chunk).append('\n');structureChunks.put(chunk)
                 require(text.length <= DatabaseLimits.MAX_ENTRY_BYTES / 2) { "Database text is too large. Build a smaller collection." }
             }
+            try {
+                val hierarchy = BuilderHierarchy.fromPassages(sid, document.title, maxOf(document.totalPages, document.pages.maxOf { it.number }), structureChunks, document.hierarchyOrigin)
+                val cost = hierarchy.toString().toByteArray().size
+                if (hierarchyBytes + cost > 4L * BuilderHierarchy.MAX_BYTES) throw BuilderHierarchy.CapacityException("Pack hierarchy metadata limit.")
+                hierarchyBytes += cost;source.put("hierarchy", hierarchy)
+            } catch (problem: BuilderHierarchy.CapacityException) {
+                source.getJSONObject("preparation_quality").put("hierarchy_review", JSONObject().put("status", "omitted").put("reason", problem.message))
+            }
+            sources.put(source)
         }
         require(count > 0) { "No usable text was found. Enable Read scanned PDFs (OCR) for scanned documents, or provide readable text." }
         val excluded = JSONArray(documents.mapIndexedNotNull { index, doc -> if (doc.pages.isEmpty()) quality.getJSONArray("documents").getJSONObject(index) else null })
