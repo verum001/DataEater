@@ -1,0 +1,15 @@
+# Verification — 8 December 2026
+
+Clean PR base: upstream commit011f40ac62b0c5b5d1920d0fd7a0ec2943509621. No release/version change. SearchEngine, RagEngine, DatabaseReader, chat grounding, extraction and pack formats remain unchanged.
+
+- **542 release JVM tests pass**, including15 new retrieval/cache/legacy-pack tests. Zero failures/errors/skips. Existing Android/Python licence/integrity compatibility fixtures continue to pass.
+- Optional model integration tests passed with the pinned local exports: official Python tokenizers/ORT versus Kotlin on20 EN/RU/Unicode/multi-window vectors (token IDs exact, normalized values within1e-4); full frozen576-case two-model benchmark. Repeating the clean upstream benchmark reproduced all1,152 lexical/hybrid ranking rows exactly. This is repeatability on the exposed set, not independent generalization evidence.
+- Final normal research suite: **544 tests,542 pass and two optional model tests skip** without their environment. The two optional model tests were separately executed successfully with the pinned local exports. Final cache-writer concurrency protection is covered by both release and research suites.
+- Release Kotlin compilation and release lint pass, zero lint errors (65 existing warnings). The native research harness compiles. Final research lint also passes with zero errors; research test assembly was checked; a compiled harness is not a passed device test. The matching Beta release APK assembles separately; no new APK is published or installed by this PR.
+- Offline benchmark regeneration is byte-identical for corpus, questions, provenance and licence. All488 passage hashes,576 case identifiers, expected spans and184 original human-annotated question groups validate.
+- Research ONNX dependencies are declared only on the research/testResearch configurations. No embedding weights are in the repository. The inspected releaseRuntimeClasspath contains no ONNX dependency; no mandatory model download is added.
+- `git diff --check` passes. The PR contains only the retrieval allowlist; no private instructions, real manuals, chats, model weights, signing keys or private Git history.
+
+An initial combined research/release test command failed at task selection: this Gradle configuration exposes unit tests for the selected test build type. Separate research and `-PdeviceTestBuildType=release` invocations succeeded. This was an invocation failure, not a failing regression test. JDK25 reports a native-access warning for the optional host ONNX JNI library; it did not fail execution. No new retrieval warning or error is hidden by a lint suppression.
+
+No phone was connected. Native Android model parity, phone latency/peak PSS, battery and thermal behavior remain **unrun**. The synthetic manual/no-answer supplement still needs independent semantic review; upstream human annotations cover the184 original technical/scientific questions, not a new reviewer audit of this adaptation. Quality gates already failed, so lexical remains the default and no further model/reranker tuning is justified by this result.
