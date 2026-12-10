@@ -1,0 +1,17 @@
+{
+  "notice": "Invented technical documents for regression tests. CC0-1.0; no real machine specifications.",
+  "sources": [{"id":"mx","title":"Invented MX workshop manual"},{"id":"ru","title":"Учебное руководство РУ"}],
+  "chunks": [
+    {"id":"mx1","source_id":"mx","page":1,"section":"1 Service","search_context":"1 Service","text":"1 Service\nWork only on the training MX variant. Disconnect the supply and wait until the system is cool before service."},
+    {"id":"mx2","source_id":"mx","page":2,"section":"1.4 Tightening","search_context":"1 Service > 1.4 Tightening","text":"1.4 Tightening\nUse the illustrated cross sequence. Keep the seal dry. This procedure applies only to the training fixture."},
+    {"id":"mx3","source_id":"mx","page":3,"section":"1.4.9 Cover bolts","search_context":"1 Service > 1.4 Tightening > 1.4.9 Cover bolts","text":"1.4.9 Cover bolts\nFor the invented cover bolts, tighten to 80 Nm in two passes."},
+    {"id":"mx4","source_id":"mx","page":4,"section":"1.4.12 Washer inspection","search_context":"1 Service > 1.4 Tightening > 1.4.12 Washer inspection","text":"1.4.12 Washer inspection\nInspect the washer for cracks. Replace a cracked washer before assembly."},
+    {"id":"mx5","source_id":"mx","page":5,"section":"2 Electrical","search_context":"2 Electrical","text":"2 Electrical\nElectrical service is permitted only with the supply disconnected and stored energy discharged."},
+    {"id":"mx6","source_id":"mx","page":6,"section":"2.7 Fuse table","search_context":"2 Electrical > 2.7 Fuse table","text":"2.7 Fuse table\nIdentifier | Function | Rating\nF12 | Training lamp | 4 A\nF14 | Training buzzer | 2 A\nBlank ratings are not specified."},
+    {"id":"mx7","source_id":"mx","page":7,"section":"2.8 Wiring figure","search_context":"2 Electrical > 2.8 Wiring figure","text":"2.8 Wiring figure\nFigure 2 shows the lamp connector next to the training panel. Follow the original diagram for terminal labels."},
+    {"id":"ru1","source_id":"ru","page":1,"section":"1 Обслуживание","search_context":"1 Обслуживание","text":"1 Обслуживание\nРаботы разрешены только на учебном стенде. Отключите питание до начала обслуживания."},
+    {"id":"ru2","source_id":"ru","page":2,"section":"1.3 Установка крышки","search_context":"1 Обслуживание > 1.3 Установка крышки","text":"1.3 Установка крышки\nПрокладка должна оставаться сухой. Соблюдайте указанную последовательность."},
+    {"id":"ru3","source_id":"ru","page":3,"section":"1.3.8 Момент затяжки","search_context":"1 Обслуживание > 1.3 Установка крышки > 1.3.8 Момент затяжки","text":"1.3.8 Момент затяжки\nНа учебном стенде затяните болты крышки моментом 60 Нм в два прохода."},
+    {"id":"ru4","source_id":"ru","page":4,"section":"1.3.11 Проверка шайбы","search_context":"1 Обслуживание > 1.3 Установка крышки > 1.3.11 Проверка шайбы","text":"1.3.11 Проверка шайбы\nОсмотрите шайбу на наличие трещин перед сборкой."}
+  ]
+}

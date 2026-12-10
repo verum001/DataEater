@@ -1,0 +1,2 @@
+Improvement of knowledge packs.
+Original diagrams, searchable image descriptions and page references in chat. Optional hierarchy and required source context stay together within model limits. Supports Survival 0.2.0.

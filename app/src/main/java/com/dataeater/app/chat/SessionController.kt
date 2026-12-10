@@ -130,12 +130,13 @@ class SessionController(
         final: Boolean = false,
         sources: List<String>? = null,
         persist: Boolean = true,
+        diagrams: List<com.dataeater.app.model.SourceDiagram>? = null,
     ): Session? {
         val current = active ?: return null
         val updated = current.copy(
             messages = current.messages.map { message ->
                 if (message.id == messageId) {
-                    message.copy(text = text, incomplete = incomplete, sources = sources ?: message.sources)
+                    message.copy(text = text, incomplete = incomplete, sources = sources ?: message.sources, diagrams = diagrams ?: message.diagrams)
                 } else {
                     message
                 }

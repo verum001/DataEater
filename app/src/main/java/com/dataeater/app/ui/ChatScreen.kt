@@ -412,6 +412,7 @@ private fun MessageBubble(
                         Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
                     }
                     AnswerProvenance(message)
+                    SourceDiagrams(message.diagrams)
                     answerFooter(message)
                 }
             }

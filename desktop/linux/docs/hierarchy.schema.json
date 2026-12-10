@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DataEater optional source hierarchy v1",
+  "description": "Structural shape only; runtime validators also enforce byte, depth, aggregate-link, graph, source and physical-page constraints. JSON number fields must use integer representation for cross-runtime compatibility.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "source_id",
+    "total_pages",
+    "nodes"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "total_pages": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8192,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "parent_id",
+          "kind",
+          "title",
+          "page_start",
+          "page_end",
+          "status",
+          "origin",
+          "passage_ids"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "chapter",
+              "section",
+              "subsection",
+              "paragraph",
+              "table",
+              "figure",
+              "procedure"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "page_start": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "page_end": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "status": {
+            "enum": [
+              "publisher",
+              "reviewed",
+              "candidate"
+            ]
+          },
+          "origin": {
+            "enum": [
+              "bookmark",
+              "manual",
+              "heading",
+              "numbering",
+              "typography",
+              "ocr",
+              "legacy"
+            ]
+          },
+          "passage_ids": {
+            "type": "array",
+            "maxItems": 100000,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "related_ids": {
+            "type": "array",
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        }
+      }
+    }
+  }
+}

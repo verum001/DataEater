@@ -73,6 +73,7 @@ class ChatResponder(
             val prompt: String,
             val sources: List<String>,
             val history: List<ChatMessage> = emptyList(),
+            val diagrams: List<com.dataeater.app.model.SourceDiagram> = emptyList(),
         ) : Decision()
 
         /**
@@ -143,6 +144,7 @@ class ChatResponder(
         return Decision.FromDatabase(
             prompt = engine.buildPrompt(asked, retrieved, if (searchQuestion != asked) memory.lastOrNull { it.fromUser }?.text else null),
             sources = retrieved.map { it.citation },
+            diagrams = engine.diagrams(retrieved),
             history = memory,
         )
     }

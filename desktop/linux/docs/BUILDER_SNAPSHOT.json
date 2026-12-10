@@ -1,0 +1,40 @@
+{
+  "upstream": "https://github.com/verum001/DataEater-builder",
+  "local_source": "dataeater_builder 0.5.0 with checked illustrated preparation",
+  "date": "2026-12-10",
+  "license": "Apache-2.0",
+  "files": {
+    "__init__.py": "03dc569f50d1cccdaa8ab7f4f6309c55ae036385fa5e5555061700e1438490f7",
+    "ai_authoring.py": "c4a5fd59ff0e8edbd2214f9c1a9bc8a00d79b92b3a6412f77e98df4dafd3ea8d",
+    "review.py": "cd8a8b3f8b9c4aa3969f7e4fa12f4d612417d01861321e83fda1bb87968a4100",
+    "desktop_jobs.py": "1505a65b64030cb0f8ac4f0f17a641947bf01401d8b7b77231dcbf8251d32cea",
+    "packaging.py": "dc9a257356871d87dd517aedaacdbe710c5b04e90f212a59b03b7a34e6367fa0",
+    "quality.py": "971141ba71a476e795e610241dc5ce61b89b80550505c441d5165c2f2f2bd5c0",
+    "hierarchy.py": "4f752cdcf720eeec2f6b9995297a12475ae363ad9b1f80714a278a5a2aea3d37",
+    "__main__.py": "79ee6f134c5c5193377cf9b189cbdcc3e2095e49ba9cec310114441c15a917c4",
+    "illustrated.py": "9d6ebbb4a11befc3ed5243b6b52bb496a85f25891c4db3e0ee4f6820183a9719",
+    "cli.py": "0f7702a74ebaa8f2b2c611c14d614b34defe0dd7a2209bbb73db4a4e97aa0a20",
+    "desktop_model.py": "e13ad245cffbdc1b30d265a138a8be5316d2e3c26501b586f8d95a6fd5b120b7",
+    "desktop.py": "83afdefe5d80a5d717c41282a3b096716a13249c716b954f67075d08ff3616a8",
+    "chunker.py": "12b26fe1735be585d6bad68dab0b95e29cc78710a28791be5b5de730e05bcd2c",
+    "extractors.py": "3ec319e8968c5298018990311579ff8a86097eb029b37406ea69e2da1872c265"
+  },
+  "local_patches": {
+    "review.py": "Optional extract_document callback in export_review for source-preserving offline OCR.",
+    "hierarchy": "Optional version1 navigation and version2 required_context, supported from DataEater0.2.0.2 on Android/Linux. Original text preserved; strict source-local bounded references."
+  },
+  "current_files": {
+    "__init__.py": "03dc569f50d1cccdaa8ab7f4f6309c55ae036385fa5e5555061700e1438490f7",
+    "review.py": "9daf63b5e32340be0359fff99676f484ac82902f55cd98c200b0fa79d704abc3",
+    "desktop_jobs.py": "1505a65b64030cb0f8ac4f0f17a641947bf01401d8b7b77231dcbf8251d32cea",
+    "packaging.py": "05cdd8d44d80ed38a7b49b8a926c1d9905aa5522ee62b8bd1db046ab3b189d8c",
+    "quality.py": "971141ba71a476e795e610241dc5ce61b89b80550505c441d5165c2f2f2bd5c0",
+    "__main__.py": "79ee6f134c5c5193377cf9b189cbdcc3e2095e49ba9cec310114441c15a917c4",
+    "illustrated.py": "9829a57e7c1cd914d0d9b3edc2b5af8aeaec591d91a85873fbc8ced1f4fc2da1",
+    "cli.py": "515719dddfa4d05a8d1186d9da02f40d716ad6b2a1edb855287ca7af998465fa",
+    "desktop_model.py": "ca92e17a8054d69cd40a8f1764aa5a5b2d9ecfa51ec4bae453b92531a936f1af",
+    "desktop.py": "83afdefe5d80a5d717c41282a3b096716a13249c716b954f67075d08ff3616a8",
+    "chunker.py": "12b26fe1735be585d6bad68dab0b95e29cc78710a28791be5b5de730e05bcd2c",
+    "extractors.py": "3ec319e8968c5298018990311579ff8a86097eb029b37406ea69e2da1872c265"
+  }
+}

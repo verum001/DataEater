@@ -288,3 +288,7 @@ a computer with no phone involved.
 | Manifest signature (proving who built the file) | designed, not built |
 | Reading the format needs DataEater | **never** — see rule 9 |
 | Indexing for very large databases | planned — the demo has 21 chunks and does not need one |
+
+## 0.2.0.2 knowledge packs
+
+Optional original diagrams, source-bound descriptions, hierarchy and complete required-context groups are supported. See [hierarchy](HIERARCHY.md) and [illustrated packs](ILLUSTRATED_PACKS.md). Existing text licensing is unchanged; illustrated encryption is refused.

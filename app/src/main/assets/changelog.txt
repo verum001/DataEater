@@ -1,3 +1,7 @@
+0.2.0.2
+Improvement of knowledge packs.
+Original source diagrams and descriptions, hierarchy and required source context.
+
 0.2.0.1
 
 - Packs bring document search and supported phone tools into the same chat.

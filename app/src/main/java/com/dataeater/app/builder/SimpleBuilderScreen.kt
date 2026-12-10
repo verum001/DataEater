@@ -32,12 +32,15 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
     var setup by remember { mutableStateOf(false) }
     var notice by rememberSaveable { mutableStateOf(false) }
     var returned by rememberSaveable { mutableStateOf(false) }
+    var illustratedRunning by rememberSaveable { mutableStateOf(false) }
+    var illustratedInput by remember { mutableStateOf<android.net.Uri?>(null) }
     var remove by remember { mutableStateOf<PublisherVault.Item?>(null) }
     var licence by remember { mutableStateOf<PublisherVault.Item?>(null) }
     var backup by remember { mutableStateOf<PublisherVault.Item?>(null) }
     var request by rememberSaveable { mutableStateOf("") }
     var expiry by rememberSaveable { mutableStateOf("never") }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) model.documents(it) }
+    val illustrated = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { illustratedInput = it }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { if (it != null) model.restoreVaultBackup(it) }
     val review = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it != null) { returned = true; model.importReview(it) }
@@ -51,9 +54,18 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
     fun create(continued: Boolean) {
         if (!canUseDatabase) return
         if (Build.VERSION.SDK_INT >= 33) notification.launch(Manifest.permission.POST_NOTIFICATIONS)
-        notice = true
+        notice = true; illustratedRunning = false
         model.createSimple(encrypted, optimise, continued)
     }
+    illustratedInput?.let { uri -> AlertDialog(onDismissRequest = { illustratedInput = null },
+        title = { Text("Create illustrated pack?") },
+        text = { Text("Creates an unencrypted pack from checked text and diagrams. File checks do not certify technical accuracy.") },
+        confirmButton = { DataEaterButton(onClick = {
+            illustratedInput = null; illustratedRunning = true; notice = true
+            if (Build.VERSION.SDK_INT >= 33) notification.launch(Manifest.permission.POST_NOTIFICATIONS)
+            model.createIllustrated(uri)
+        }) { Text("Create") } },
+        dismissButton = { DataEaterButton(onClick = { illustratedInput = null }) { Text("Cancel") } }) }
     BackHandler(onBack = onBack)
     if (setup) AlertDialog(onDismissRequest = { setup = false }, title = { Text("Create secret key vault?") },
         text = { Text("Private database keys will be encrypted and stored inside DataEater using Android's key store. Save a secure key backup: uninstalling the app removes keys stored only here.") },
@@ -83,7 +95,7 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
             Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(if (state.busy) "Creating database" else "Database preparation", style = MaterialTheme.typography.headlineMedium)
                 Text("Created knowledge pack will be saved at /sdcard/DataEater. The process runs in the background.")
-                if (optimise && !returned) Text("The optimisation ZIP contains unencrypted original files, parsed text and the prompt. Nothing is sent online automatically.")
+                if (optimise && !returned && !illustratedRunning) Text("The optimisation ZIP contains unencrypted original files, parsed text and the prompt. Nothing is sent online automatically.")
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(state.status)
                 state.result?.let { Text(it.text) }
@@ -125,6 +137,8 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
                     else if (file.extension == "zip") DataEaterButton(onClick = { save(file) }) { Text("Save optimisation ZIP elsewhere") }
                 }
             } }
+            DataEaterButton(onClick = { illustrated.launch(arrayOf("application/zip", "application/octet-stream")) },
+                enabled = !state.busy && canUseDatabase, modifier = Modifier.fillMaxWidth()) { Text("Create illustrated pack") }
             HorizontalDivider()
             Text("Secret key vault", fontWeight = FontWeight.Bold)
             val keys = state.keys.filter { it.kind == "content" }

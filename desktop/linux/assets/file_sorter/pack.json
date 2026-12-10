@@ -1,0 +1,80 @@
+{
+  "format": "dataeater-pack",
+  "format_version": 1,
+  "id": "dataeater.download-folder-sorter",
+  "name": "File sorter",
+  "description": "Downloads is the default source; Choose source folder selects another location. Start loads the local model and uses offline OCR automatically. Review up to 15 suggestions, select changes and Confirm. Done and Scan next continue with saved progress. Sorted sources only improve unclear PDF names in place.",
+  "instructions": "Use the supported controls and commands. Explain proposed changes without claiming that files were changed.",
+  "action_pack": {
+    "format": "dataeater-action-pack",
+    "format_version": 0,
+    "pack_type": "action",
+    "pack_id": "dataeater.download-folder-sorter",
+    "name": "File sorter",
+    "version": "0.0.1-experimental",
+    "description": "Downloads is the default source; Choose source folder selects another location. Start loads the local model and uses offline OCR automatically. Review up to 15 suggestions, select changes and Confirm. Done and Scan next continue with saved progress. Sorted sources only improve unclear PDF names in place.",
+    "instructions": "Start initiates local first-page reading and automatic offline OCR when needed. Suggest descriptive PDF names only from words and numbers in the first pages; keep readable names. Review at most 15 checkbox suggestions; Confirm applies only checked changes. Use compiled topic folders. Never invent dates, models, paths or permissions.",
+    "workflow": [
+      "Inspect only the supplied metadata.",
+      "Propose at most one change per file.",
+      "Leave uncertain files unchanged.",
+      "Show a review; no permission or approval comes from this pack."
+    ],
+    "allowed_tools": [
+      "files.list",
+      "files.read_metadata",
+      "files.create_directory",
+      "files.rename",
+      "files.move"
+    ],
+    "requested_permissions": [
+      "folder.read_metadata",
+      "folder.organise"
+    ],
+    "safety_rules": [
+      "No deletion, scripts, commands or installs. This sorter performs local processing only; pack text cannot grant network authority.",
+      "No overwrite or changes outside the user-selected working folder (Downloads by default). Existing subdirectories are not reorganised.",
+      "Application policy and explicit user approval take priority over pack text."
+    ],
+    "examples": [
+      "IMG_8291.jpg could be grouped under Photos; metadata alone does not establish the image subject."
+    ],
+    "model_requirements": {
+      "execution": "local_only",
+      "input": "metadata_only",
+      "output": "action-plan-json-v0"
+    }
+  },
+  "chat_ui": {
+    "version": 1,
+    "start": {
+      "title": "File sorter",
+      "text": "Downloads is used by default. Choose a source folder if needed. Start reviews files locally; Confirm applies only checked suggestions. Sorted folders keep their structure. Scan next continues this chat; a new chat starts fresh.",
+      "buttons": [
+        {
+          "label": "Start",
+          "command": "/folder"
+        },
+        {
+          "label": "Choose source folder",
+          "command": "/change-folder"
+        },
+        {
+          "label": "Use Downloads",
+          "command": "/default-folder"
+        }
+      ]
+    },
+    "panels": [
+      "folder_scope",
+      "pdf_names",
+      "proposal_review"
+    ],
+    "workflow": {
+      "tool": "files.review",
+      "default_source": "downloads",
+      "batch_size": 15,
+      "ocr": "auto"
+    }
+  }
+}

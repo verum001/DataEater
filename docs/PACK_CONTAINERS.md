@@ -99,3 +99,7 @@ User-started analysis and execution use a foreground service, bounded wake lock 
 Keep the app visible until model loading finishes. On the tested vivo, longer GPU requests can pause offscreen despite the foreground service. Returning Home is supported but uninterrupted GPU scheduling or screen-off completion is not guaranteed. Activity/process destruction cancels current work; private checkpoints support a user-started new run. No owner document enters automated tests.
 
 PDFs found counts discovery; eligible PDFs excludes unsupported names and files outside the size limit. Readable-looking names are also reviewed. Review decisions/checkpoints are scoped to the current chat and source, not shared across sessions. A new chat starts from zero; verified renamed results are not requeued in the same chat. No proposal or approval restores automatically.
+
+## 0.2.0.2 knowledge packs
+
+Optional original diagrams, source-bound descriptions, hierarchy and complete required-context groups are supported. See [hierarchy](HIERARCHY.md) and [illustrated packs](ILLUSTRATED_PACKS.md). Existing text licensing is unchanged; illustrated encryption is refused.

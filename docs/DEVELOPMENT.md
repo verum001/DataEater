@@ -14,9 +14,9 @@ and toolchains are cached. `JAVA_HOME` can select an installed JDK.
 ## Commands
 
 ```sh
-./gradlew :app:testReleaseUnitTest
+./gradlew -PdeviceTestBuildType=release :app:testReleaseUnitTest
 ./gradlew :app:assembleRelease
-./gradlew assembleRelease lintRelease
+./gradlew -PdeviceTestBuildType=release assembleRelease lintRelease
 ```
 
 JVM results are written to `app/build/reports/tests/testReleaseUnitTest/`.

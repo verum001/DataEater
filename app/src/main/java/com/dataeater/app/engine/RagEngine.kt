@@ -25,6 +25,7 @@ class RagEngine(
 ) {
 
     private val searchEngine = SearchEngine(chunks)
+    private val hierarchy by lazy { HierarchyNavigation(sources, chunks) }
     private val titlesById = sources.associate { it.id to it.title }
 
     /**
@@ -44,6 +45,9 @@ class RagEngine(
         val chunk: Chunk,
         val sourceTitle: String,
         val score: Double,
+        val requiredContext: List<RetrievedChunk> = emptyList(),
+        val primary: Boolean = true,
+        val requiredFor: List<String> = emptyList(),
     ) {
         /** For example: "HF-4500 Service Manual - 3.1 Fuel Pressure Testing - page 11" */
         val citation: String
@@ -54,24 +58,40 @@ class RagEngine(
      * Finds the passages in the database that best answer [question].
      * An empty result means the database has nothing about this question.
      */
-    fun retrieve(question: String, limit: Int = DEFAULT_CHUNK_COUNT): List<RetrievedChunk> =
-        searchEngine.search(question, limit = if (limit == DEFAULT_CHUNK_COUNT && Regex("(?i)\\b(strokes|stages|steps|components|types)\\b").containsMatchIn(question)) 6 else limit).map { result ->
-            RetrievedChunk(
-                chunk = result.chunk,
-                sourceTitle = result.chunk.sourceId.let { titlesById[it] ?: it },
-                score = result.score,
-            )
+    fun retrieve(question: String, limit: Int = DEFAULT_CHUNK_COUNT): List<RetrievedChunk> {
+        val primary = searchEngine.search(question, limit = if (limit == DEFAULT_CHUNK_COUNT && Regex("(?i)\\b(strokes|stages|steps|components|types)\\b").containsMatchIn(question)) 6 else limit)
+        val identities = primary.map { it.chunk.id }.toSet()
+        fun item(c: Chunk, score: Double, primary: Boolean) = RetrievedChunk(c, titlesById[c.sourceId] ?: c.sourceId, score, primary = primary)
+        return hierarchy.expand(primary, question).map { match ->
+            item(match.chunk, match.score, match.chunk.id in identities).copy(
+                requiredContext = hierarchy.required(match.chunk).map { item(it, match.score, false) })
         }
+    }
 
-    /** Include whole passages within the model budget, without cutting numbers or warnings. */
+    /** Fit complete source units. A fact is never retained without its required originals. */
     fun fitContext(retrieved: List<RetrievedChunk>, budget: Int, textCost: (String) -> Int = { it.length }): List<RetrievedChunk> {
-        val first = retrieved.firstOrNull() ?: return emptyList()
-        if (textCost(first.chunk.text) + textCost(first.sourceTitle) + textCost(first.chunk.section) + 60 > budget) return emptyList()
-        var remaining = budget
-        return retrieved.distinctBy { it.chunk.text }.filter {
-            val size = textCost(it.chunk.text) + textCost(it.sourceTitle) + textCost(it.chunk.section) + 60
-            if (size <= remaining) { remaining -= size; true } else false
+        fun cost(row: RetrievedChunk) = textCost(row.chunk.text) + textCost(row.sourceTitle) + textCost(row.chunk.section) + 60 +
+            if (row.requiredFor.isEmpty()) 0 else textCost("Required source context for " + row.requiredFor.joinToString(", ") { "[000000]" })
+        val groups = mutableListOf<RetrievedChunk>()
+        fun entries(heads: List<RetrievedChunk>): List<RetrievedChunk> {
+            val rows = (heads + heads.flatMap { it.requiredContext }).distinctBy { it.chunk.id }
+            return rows.map { row -> row.copy(requiredFor = heads.filter { h -> h.requiredContext.any { it.chunk.id == row.chunk.id } }.map { it.chunk.id }) }
         }
+        for (head in retrieved.distinctBy { it.chunk.id }) {
+            if (!head.primary && entries(groups).any { it.chunk.id == head.chunk.id }) continue
+            val candidate = entries(groups + head)
+            if (candidate.sumOf(::cost) <= budget) groups += head
+            else if (groups.isEmpty()) return emptyList()
+        }
+        return entries(groups)
+    }
+
+    /** Main image follows the highest-ranked retained primary match; support pages are folded. */
+    fun diagrams(retrieved: List<RetrievedChunk>): List<com.dataeater.app.model.SourceDiagram> {
+        val main = retrieved.firstOrNull { it.primary && it.chunk.diagrams.isNotEmpty() }?.chunk?.diagrams.orEmpty().map { it.identity }.toSet()
+        return retrieved.flatMap { it.chunk.diagrams }.distinctBy { it.identity }
+            .map { it.copy(role = if (it.identity in main) "primary" else "support") }
+            .sortedBy { it.role != "primary" }.take(com.dataeater.app.data.SourceDiagramCodec.MAX_PER_MESSAGE)
     }
 
     /** Reference passages precede the question; grounding instructions use the native system role. */
@@ -82,6 +102,7 @@ class RagEngine(
                 appendLine()
                 appendLine("[${index + 1}] ${item.sourceTitle}")
                 appendLine("    Section ${item.chunk.section}, page ${item.chunk.page}")
+                if (item.requiredFor.isNotEmpty()) appendLine("    Required source context for " + item.requiredFor.mapNotNull { id -> retrieved.indexOfFirst { it.chunk.id == id }.takeIf { it >= 0 }?.let { "[${it + 1}]" } }.joinToString(", "))
                 appendLine("    ${item.chunk.text}")
             }
             appendLine()

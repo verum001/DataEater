@@ -8,6 +8,11 @@ import java.util.zip.ZipOutputStream
 import java.util.zip.ZipEntry
 
 object BuilderReview {
+    /** Detection only; IllustratedPreparation performs the complete bounded validation. */
+    fun isIllustrated(input: File): Boolean = ZipFile(input).use { zip ->
+        val first = zip.entries().let { if (it.hasMoreElements()) it.nextElement() else null }
+        first?.name == "preparation.json"
+    }
     private val marker = Regex("^=== PAGE ([1-9][0-9]*) ===[ \\t]*$", RegexOption.MULTILINE)
     fun parse(text: String): List<BuilderCore.Page> {
         val matches = marker.findAll(text).toList()
@@ -174,7 +179,7 @@ object BuilderReview {
                 val target = File(folder, name)
                 require(target.canonicalPath.startsWith(folder.canonicalPath + File.separator)) { "Invalid review archive path." }
                 if (entry.isDirectory) target.mkdirs() else {
-                    require(name == "review.json" || name == "quality_report.json" || name == "LLM_PROMPT.txt" || name == "README.md" ||
+                    require(name == "review.json" || name == "quality_report.json" || name == "LLM_PROMPT.txt" || name == "AI_PACK_GUIDE.md" || name == "README.md" ||
                         ((name.startsWith("original/") || name.startsWith("reviewed/") || name.startsWith("notes/") || name.startsWith("sources/")) && name.split('/').size == 2)) { "Unexpected file in review archive." }
                     target.parentFile?.mkdirs()
                     zip.getInputStream(entry).use { stream -> target.outputStream().use { output ->

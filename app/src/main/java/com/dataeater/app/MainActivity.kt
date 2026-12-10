@@ -557,6 +557,7 @@ fun DataEaterScreen(
         contextKey: String? = null,
         inputBudget: Int = 6000,
         replan: ((Int) -> BoundedGeneration.Request)? = null,
+        diagrams: List<com.dataeater.app.model.SourceDiagram> = emptyList(),
     ) {
         val activeEngine = engine ?: return
         val requestBehavior = replyBehavior
@@ -569,6 +570,7 @@ fun DataEaterScreen(
                 fromUser = false,
                 text = "",
                 sources = sources,
+                diagrams = diagrams,
                 answeredWithoutDatabase = answeredWithoutDatabase,
                 mayIncludeGeneralKnowledge = !answeredWithoutDatabase && requestBehavior.strictness == DatabaseStrictness.FLEXIBLE,
                 contextKey = contextKey,
@@ -598,11 +600,12 @@ fun DataEaterScreen(
                 val finished = withTimeoutOrNull(GENERATION_TIMEOUT_MS) {
                     BoundedGeneration.generate(
                         engine = activeEngine,
-                        initial = BoundedGeneration.Request(prompt, if (answeredWithoutDatabase) AnswerMode.GENERAL_KNOWLEDGE else AnswerMode.DATABASE, history, sources),
+                        initial = BoundedGeneration.Request(prompt, if (answeredWithoutDatabase) AnswerMode.GENERAL_KNOWLEDGE else AnswerMode.DATABASE, history, sources, diagrams),
                         initialBudget = inputBudget,
                         behavior = requestBehavior,
                         replan = replan,
                         onSources = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, sources = used, persist = false)?.let { session = it } },
+                        onDiagrams = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, diagrams = used, persist = false)?.let { session = it } },
                     ) { newText ->
                         // This callback arrives on a background thread. Compose
                         // state must be changed on the main thread, otherwise
@@ -1454,7 +1457,7 @@ fun DataEaterScreen(
         val typed = draft.trim()
         if (typed.isEmpty()) return
 
-        val baseContext = if (session?.useDatabase != false) database?.let { "${it.fileName}:${it.manifest.databaseId}" } else "general"
+        val baseContext = if (session?.useDatabase != false) database?.let { "${it.fileName}:${it.manifest.databaseId}" + (it.contentSha256?.let { hash -> ":$hash" } ?: "") } else "general"
         val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && active is LiteRtAiEngine && session?.useDatabase != false }
         val scopedContext = replyBehavior.memoryContext((baseContext ?: "general") + (moduleGuidance?.let { ":module:${it.fingerprint}" } ?: ""))
         val memoryContext = if (active is OpenRouterAiEngine) "online:$scopedContext" else scopedContext
@@ -1526,6 +1529,7 @@ fun DataEaterScreen(
                     prompt = decision.prompt + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it) } ?: ""),
                     answerId = answerId,
                     sources = decision.sources,
+                    diagrams = decision.diagrams,
                     history = decision.history,
                     contextKey = memoryContext,
                     inputBudget = inputBudget,

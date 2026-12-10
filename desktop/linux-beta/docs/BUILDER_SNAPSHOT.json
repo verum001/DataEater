@@ -1,0 +1,50 @@
+{
+  "upstream": "https://github.com/verum001/DataEater-builder",
+  "local_source": "dataeater_builder 0.5.0 with checked illustrated preparation",
+  "date": "2026-12-10",
+  "license": "Apache-2.0",
+  "files": {
+    "__init__.py": "03dc569f50d1cccdaa8ab7f4f6309c55ae036385fa5e5555061700e1438490f7",
+    "ai_authoring.py": "c4a5fd59ff0e8edbd2214f9c1a9bc8a00d79b92b3a6412f77e98df4dafd3ea8d",
+    "review.py": "cd8a8b3f8b9c4aa3969f7e4fa12f4d612417d01861321e83fda1bb87968a4100",
+    "desktop_jobs.py": "1505a65b64030cb0f8ac4f0f17a641947bf01401d8b7b77231dcbf8251d32cea",
+    "packaging.py": "dc9a257356871d87dd517aedaacdbe710c5b04e90f212a59b03b7a34e6367fa0",
+    "quality.py": "971141ba71a476e795e610241dc5ce61b89b80550505c441d5165c2f2f2bd5c0",
+    "hierarchy.py": "4f752cdcf720eeec2f6b9995297a12475ae363ad9b1f80714a278a5a2aea3d37",
+    "__main__.py": "79ee6f134c5c5193377cf9b189cbdcc3e2095e49ba9cec310114441c15a917c4",
+    "illustrated.py": "9d6ebbb4a11befc3ed5243b6b52bb496a85f25891c4db3e0ee4f6820183a9719",
+    "cli.py": "0f7702a74ebaa8f2b2c611c14d614b34defe0dd7a2209bbb73db4a4e97aa0a20",
+    "desktop_model.py": "e13ad245cffbdc1b30d265a138a8be5316d2e3c26501b586f8d95a6fd5b120b7",
+    "desktop.py": "83afdefe5d80a5d717c41282a3b096716a13249c716b954f67075d08ff3616a8",
+    "chunker.py": "12b26fe1735be585d6bad68dab0b95e29cc78710a28791be5b5de730e05bcd2c",
+    "extractors.py": "3ec319e8968c5298018990311579ff8a86097eb029b37406ea69e2da1872c265"
+  },
+  "local_patches": {
+    "review.py": "Optional extract_document callback in export_review for source-preserving offline OCR.",
+    "hierarchy": "Optional version1 navigation and version2 required_context, supported from DataEater0.2.0.2 on Android/Linux. Original text preserved; strict source-local bounded references.",
+    "illustrated.py": "H03 Linux Beta only: explicitly reviewed optional source.hierarchy in checked illustrated recipe; shared bounded validation, exact source page-count agreement, portable ZIP preservation. No automatic extraction, encryption, Android/independent-builder change or source-manual bundling.",
+    "ai_authoring": "A01 reconciled: original selected-page images, frozen source/page/asset review contract, AI guide in exports, explicit hierarchy/page_end parity, prepare-ai desktop/CLI. Existing extraction/OCR callback retained. Linux Beta adds optional stop-event checks before each page and workspace publication.",
+    "required_evidence": "AI authoring guide documents Linux-only explicit v2 target; default authoring remains version1 for Android compatibility. Embedded source metadata validates through ordinary/encrypted and illustrated/portable-return paths; offline OCR callback retained."
+  },
+  "current_files": {
+    "__init__.py": "03dc569f50d1cccdaa8ab7f4f6309c55ae036385fa5e5555061700e1438490f7",
+    "ai_authoring.py": "b598a5ec534dd2ef6473937abed75ab5020d5ececea7bc68b42c03b639729d46",
+    "review.py": "cd8a8b3f8b9c4aa3969f7e4fa12f4d612417d01861321e83fda1bb87968a4100",
+    "desktop_jobs.py": "1505a65b64030cb0f8ac4f0f17a641947bf01401d8b7b77231dcbf8251d32cea",
+    "packaging.py": "dc9a257356871d87dd517aedaacdbe710c5b04e90f212a59b03b7a34e6367fa0",
+    "quality.py": "971141ba71a476e795e610241dc5ce61b89b80550505c441d5165c2f2f2bd5c0",
+    "hierarchy.py": "4f752cdcf720eeec2f6b9995297a12475ae363ad9b1f80714a278a5a2aea3d37",
+    "__main__.py": "79ee6f134c5c5193377cf9b189cbdcc3e2095e49ba9cec310114441c15a917c4",
+    "illustrated.py": "9d6ebbb4a11befc3ed5243b6b52bb496a85f25891c4db3e0ee4f6820183a9719",
+    "cli.py": "0f7702a74ebaa8f2b2c611c14d614b34defe0dd7a2209bbb73db4a4e97aa0a20",
+    "desktop_model.py": "e13ad245cffbdc1b30d265a138a8be5316d2e3c26501b586f8d95a6fd5b120b7",
+    "desktop.py": "83afdefe5d80a5d717c41282a3b096716a13249c716b954f67075d08ff3616a8",
+    "chunker.py": "12b26fe1735be585d6bad68dab0b95e29cc78710a28791be5b5de730e05bcd2c",
+    "extractors.py": "3ec319e8968c5298018990311579ff8a86097eb029b37406ea69e2da1872c265"
+  },
+  "hierarchy_review": {
+    "app_pr": "https://github.com/verum001/DataEater/pull/2",
+    "builder_pr": "https://github.com/verum001/DataEater-builder/pull/1",
+    "shared_core_sha256": "a4c14cfca146e7923e5d379f3a6cc28b3ae6da46989a6c0c2026eef60855cb6b"
+  }
+}

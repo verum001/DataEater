@@ -73,6 +73,7 @@ object BuilderCrypto {
     fun encrypt(input: File, output: File, creator: String, contact: String, signingPublic: String,
         existingSecret: JSONObject? = null, replace: Boolean = false): JSONObject {
         require(signingPublic.isNotBlank()) { "Create or import a signing key first." }; publicKey(signingPublic)
+        require(DatabaseReader.readManifestOnly(input).formatVersion == 1) { "Illustrated pack encryption is not supported yet; no output was created." }
         BuilderCore.inspect(input)
         val entries = BuilderCore.entries(input); val manifestText = DatabaseReader.decodeText(entries.getValue("manifest.json")); DatabaseReader.parseManifest(manifestText); val manifest = JSONObject(manifestText)
         DatabaseIntegrity.verify(manifestText, "sources.json", entries.getValue("sources.json"))

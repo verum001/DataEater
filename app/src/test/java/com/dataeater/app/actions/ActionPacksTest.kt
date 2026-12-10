@@ -72,7 +72,7 @@ class ActionPacksTest {
         reject { ActionPacks.validatePlan("""{"actions":[{"id":"a1","tool":"files.delete","source":"file2"}]}""", pack, listOf(hostile), grants) }
     }
     @Test fun independentPlanModeDoesNotApplyChatProseAndKeepsKnowledgeVersion() {
-        assertEquals(1, DatabaseReader.SUPPORTED_FORMAT_VERSION)
+        assertEquals(2, DatabaseReader.SUPPORTED_FORMAT_VERSION)
         assertEquals(AnswerMode.ACTION_PLAN.systemInstruction, ReplyBehavior().instruction(AnswerMode.ACTION_PLAN))
         assertTrue(ReplyBehavior().instruction(AnswerMode.DATABASE).contains("REFERENCE TEXT"))
     }

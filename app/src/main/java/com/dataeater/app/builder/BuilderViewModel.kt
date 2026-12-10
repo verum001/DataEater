@@ -35,7 +35,8 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     data class State(val task: Task = Task.BUILD, val inputs: List<BuilderFiles.Input> = emptyList(), val database: BuilderFiles.Input? = null,
         val fields: Map<String, String> = mapOf("name" to "", "language" to "en", "license" to "unknown", "target" to "700", "batch" to "30000", "expiry" to "never", "creator" to "", "contact" to "", "keyName" to "Creator key"),
         val signingId: String? = null, val secretId: String? = null, val reviewId: String? = null, val keys: List<PublisherVault.Item> = emptyList(),
-        val reviews: List<Review> = emptyList(), val ocrLanguage: OcrLanguage? = null, val vaultReady: Boolean = false, val busy: Boolean = false, val status: String = "", val result: Result? = null)
+        val reviews: List<Review> = emptyList(), val ocrLanguage: OcrLanguage? = null, val vaultReady: Boolean = false, val busy: Boolean = false, val status: String = "", val result: Result? = null,
+        val illustratedReturn: Boolean = false)
     data class Export(val file: File? = null, val item: PublisherVault.Item? = null, val reviewId: String? = null, val prompt: Boolean = false)
     var pendingExport: Export? = null
     var pendingKeyKind = "signing"
@@ -122,13 +123,23 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
     fun importReview(uri: Uri) = importReviewCleared(uri)
     private fun importReviewCleared(uri: Uri) {
         if (state.busy) return
-        state = state.copy(reviewId = null, result = null)
+        state = state.copy(reviewId = null, result = null, illustratedReturn = false)
         submit("Importing review…") { temp, output ->
         val archive = File(temp, "review.zip"); files.copy(uri, archive, 512L * 1024 * 1024)
+        if (BuilderReview.isIllustrated(archive)) {
+            val checked = File(output, "checked-illustrated.dataeater")
+            IllustratedPreparation.build(archive, checked)
+            val title = com.dataeater.app.data.DatabaseReader.readManifestOnly(checked).name
+            val saved = File(output, "illustrated-return.zip"); archive.copyTo(saved)
+            val review = Review(output.name, title)
+            main.post { state = state.copy(reviewId = review.id, illustratedReturn = true,
+                fields = state.fields + ("name" to state.fields["name"].orEmpty().ifBlank { title })) }
+            return@submit Result("Illustrated AI result checked. Continue after optimisation to save the pack. File checks do not certify source accuracy.", review = review)
+        }
         val reviewFolder = File(output, "review"); BuilderReview.unzip(archive, reviewFolder)
         val imported = BuilderReview.read(reviewFolder); val title = imported.documents.first().title
         File(output, "review-name.txt").writeText(title); val review = Review(output.name, title)
-        main.post { state = state.copy(reviewId = review.id) }
+        main.post { state = state.copy(reviewId = review.id, illustratedReturn = false) }
         Result("Review imported. Originals and page markers verified.", review = review)
     }
     }
@@ -136,7 +147,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         val reviewFolder = File(output, "review"); files.copyReviewFolder(uri, reviewFolder)
         val imported = BuilderReview.read(reviewFolder); val title = imported.documents.first().title
         File(output, "review-name.txt").writeText(title); val review = Review(output.name, title)
-        main.post { state = state.copy(reviewId = review.id) }
+        main.post { state = state.copy(reviewId = review.id, illustratedReturn = false) }
         Result("Review imported. Originals and page markers verified.", review = review)
     }
     private fun options(snapshot: State): BuilderCore.Options {
@@ -236,6 +247,24 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         vault.remove(item)
         Result("Saved key removed. Existing database files were preserved.")
     }
+    fun createIllustrated(uri: Uri) {
+        if (state.busy) return
+        files.retainReadAccess(uri)
+        state = state.copy(result = null)
+        submit("Creating illustrated pack…") { temp, output ->
+            val directory = DatabaseFiles.folder()
+            require((directory.isDirectory || directory.mkdirs()) && directory.canWrite()) { "Grant DataEater folder access in Settings first." }
+            val input = File(temp, "preparation.zip"); files.copy(uri, input, com.dataeater.app.data.DatabaseLimits.MAX_PACKAGE_BYTES)
+            check()
+            val name = "illustrated-" + UUID.randomUUID().toString().take(8) + ".dataeater"
+            val artifact = File(output, name)
+            val report = IllustratedPreparation.build(input, artifact)
+            val manifestName = com.dataeater.app.data.DatabaseReader.readManifestOnly(artifact).name
+            val target = unusedVisible(directory, BuilderCore.id(manifestName) + ".dataeater")
+            check(); saveVisible(artifact, directory, target)
+            Result("Saved ${target.name} in /sdcard/DataEater.\n$report", target)
+        }
+    }
     fun createSimple(encrypted: Boolean, optimise: Boolean, reviewed: Boolean = false) {
         val snapshot = state
         if (!state.busy) state = state.copy(result = null)
@@ -243,6 +272,17 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
             require(options(snapshot).name.isNotBlank()) { "Enter a database name." }
             val directory = DatabaseFiles.folder()
             require((directory.isDirectory || directory.mkdirs()) && directory.canWrite()) { "Grant DataEater folder access in Settings first." }
+            if (reviewed && snapshot.illustratedReturn) {
+                require(!encrypted) { "Illustrated encryption is not supported. Turn off Encrypt to save this illustrated pack; no media or keys were changed." }
+                val id = snapshot.reviewId ?: error("Choose the returned AI ZIP first.")
+                require(Regex("[a-f0-9-]{36}").matches(id)) { "Invalid workspace." }
+                val artifact = File(output, "illustrated.dataeater")
+                val report = IllustratedPreparation.build(File(folder, "$id/illustrated-return.zip"), artifact)
+                val title = com.dataeater.app.data.DatabaseReader.readManifestOnly(artifact).name
+                val target = unusedVisible(directory, BuilderCore.id(title) + ".dataeater")
+                check(); saveVisible(artifact, directory, target)
+                return@submit Result("Saved ${target.name} in /sdcard/DataEater.\n$report", target)
+            }
             val docs = if (reviewed) {
                 BuilderReview.read(reviewFolder(snapshot.reviewId ?: error("Choose the returned optimisation ZIP first."))).documents
             } else {
@@ -274,6 +314,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                     manifest.getJSONArray("documents").getJSONObject(index).put("original_file", name)
                 }
                 File(review, "review.json").writeText(manifest.toString(2) + "\n")
+                File(review, "AI_PACK_GUIDE.md").writeBytes(context.assets.open("builder/AI_PACK_GUIDE.md").use { it.readBytes() })
                 val title = options(snapshot).name
                 File(output, "review-name.txt").writeText(title)
                 val zip = File(output, BuilderCore.id(title) + "-optimisation.zip")

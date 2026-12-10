@@ -1,3 +1,12 @@
+# 0.2.0.2
+
+Improvement of knowledge packs.
+
+- Original source diagrams, searchable image descriptions and page references in chat.
+- Optional hierarchy and explicit required source context stay together within model limits.
+- Checked AI-preparation ZIP import; existing text/encrypted packs remain supported.
+- Survival 0.2.0 requires this release or newer.
+
 # 0.2.0.1
 
 - Packs bring document search and supported phone tools into the same chat.

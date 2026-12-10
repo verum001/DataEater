@@ -78,3 +78,9 @@ ocr-native/src/main/cpp/tesseract/src/src/api/config_auto.h
 ocr-native/src/main/cpp/tesseract/src/include/tesseract/version.h
 ocr-native/src/main/cpp/leptonica/src/src/endianness.h
 **/cmake.lock
+
+# Desktop local environments and user data
+**/.runtime/
+**/__pycache__/
+**/AI_instr/
+**/AGENTS.md

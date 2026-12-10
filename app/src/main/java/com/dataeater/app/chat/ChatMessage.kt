@@ -67,4 +67,7 @@ data class ChatMessage(
 
     /** Database identity or general chat; prevents replay across unrelated contexts. */
     val contextKey: String? = null,
+
+    /** Source diagrams retained with the actual model context, never model-authored links. */
+    val diagrams: List<com.dataeater.app.model.SourceDiagram> = emptyList(),
 )

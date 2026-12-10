@@ -25,6 +25,15 @@ data class Chunk(
 
     /** Optional publisher section ancestry for search; not answer evidence. */
     val searchContext: String = "",
+
+    /** Verified source diagrams associated with this exact passage. */
+    val diagrams: List<SourceDiagram> = emptyList(),
+
+    /** Optional verified page ownership/ancestry, shared by passages on that page. */
+    val sourcePage: SourcePage? = null,
+
+    /** Last original physical page; optional legacy default preserves its first page. */
+    val pageEnd: Int = page,
 )
 
 /** One document that the chunks came from. */
@@ -33,4 +42,6 @@ data class SourceInfo(
     val title: String,
     val publisher: String,
     val year: Int,
+    /** Optional immutable source navigation JSON, validated against original passages on opening. */
+    val hierarchyJson: String? = null,
 )

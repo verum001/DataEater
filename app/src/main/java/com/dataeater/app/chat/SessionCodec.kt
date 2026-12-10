@@ -71,6 +71,7 @@ object SessionCodec {
             put("from_user", message.fromUser)
             put("text", message.text)
             put("sources", JSONArray(message.sources))
+            put("diagrams", com.dataeater.app.data.SourceDiagramCodec.encode(message.diagrams))
             put("no_answer", message.databaseHadNoAnswer)
             put("without_database", message.answeredWithoutDatabase)
             put("general_background", message.mayIncludeGeneralKnowledge)
@@ -89,6 +90,7 @@ object SessionCodec {
                     fromUser = item.optBoolean("from_user", false),
                     text = item.optString("text", ""),
                     sources = item.optJSONArray("sources").decodeStrings(),
+                    diagrams = if (item.optBoolean("from_user", false)) emptyList() else com.dataeater.app.data.SourceDiagramCodec.decode(item.optJSONArray("diagrams")),
                     databaseHadNoAnswer = item.optBoolean("no_answer", false),
                     answeredWithoutDatabase = item.optBoolean("without_database", false),
                     mayIncludeGeneralKnowledge = item.optBoolean("general_background", false),

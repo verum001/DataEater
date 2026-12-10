@@ -31,7 +31,7 @@ import java.util.zip.ZipInputStream
 object DatabaseReader {
 
     /** The newest format version this version of the app understands. */
-    const val SUPPORTED_FORMAT_VERSION = 1
+    const val SUPPORTED_FORMAT_VERSION = 2
 
     private const val MANIFEST_FILE = "manifest.json"
     private const val SOURCES_FILE = "sources.json"
@@ -49,6 +49,7 @@ object DatabaseReader {
         val chunks: List<Chunk>,
         val sources: List<SourceInfo>,
         val fileName: String = "",
+        val contentSha256: String? = null,
     ) {
         /** Title of a source document, or the raw id if the id is unknown. */
         fun titleOfSource(sourceId: String): String =
@@ -62,13 +63,16 @@ object DatabaseReader {
     /** Opens a plain database from a real file on the phone. */
     fun openFile(file: java.io.File): OpenedDatabase {
         requireExists(file)
-        return openPlain({ file.inputStream() }, file.name)
+        return openPlain(file)
     }
 
-    private fun openPlain(openStream: () -> InputStream, fileName: String): OpenedDatabase {
+    private fun openPlain(file: java.io.File): OpenedDatabase {
+        val openStream = { file.inputStream() as InputStream }
+        val fileName = file.name
         val manifestText = readTextFromPackage(openStream, MANIFEST_FILE)
         val manifest = parseManifest(manifestText)
         if (manifest.encryption != "none") throw DataEaterException("This database is encrypted and needs an Unlock Code.")
+        if (manifest.formatVersion == 2) return IllustratedPacks.open(file, manifestText, manifest)
         val sources = parseSources(decodeText(readVerifiedBytes(openStream, manifestText, SOURCES_FILE)))
         val chunks = parseChunks(decodeText(readVerifiedBytes(openStream, manifestText, CHUNKS_FILE)))
         return validated(OpenedDatabase(
@@ -146,13 +150,16 @@ object DatabaseReader {
         ))
     }
 
-    private fun validated(value: OpenedDatabase): OpenedDatabase {
+    internal fun validated(value: OpenedDatabase): OpenedDatabase {
         val sourceIds = value.sources.map { it.id }.toSet()
         if (sourceIds.any { it.isBlank() } || sourceIds.size != value.sources.size ||
             value.chunks.map { it.id }.toSet().size != value.chunks.size || value.chunks.any { it.id.isBlank() || it.sourceId !in sourceIds } ||
             value.manifest.documentCount != value.sources.size || value.manifest.chunkCount != value.chunks.size) {
             throw DataEaterException("The database source identifiers, passage identifiers or counts do not match its contents.")
         }
+        try { com.dataeater.app.engine.HierarchyNavigation(value.sources, value.chunks) }
+        catch (problem: IllegalArgumentException) { throw DataEaterException("Invalid pack hierarchy: ${problem.message}") }
+        catch (_: org.json.JSONException) { throw DataEaterException("Invalid pack hierarchy metadata.") }
         return value
     }
 
@@ -242,6 +249,7 @@ object DatabaseReader {
         val rawScheme = if (!json.has("encryption")) "none" else json.opt("encryption") as? String
         val scheme = rawScheme?.trim()?.lowercase()?.ifEmpty { "none" }
         if (scheme !in listOf("none", "aes-256-gcm")) throw DataEaterException("This database uses unsupported encryption.")
+        if (version == 2 && scheme != "none") throw DataEaterException("Encrypted illustrated packs are not supported yet. This file has not been opened.")
         val counts = json.optJSONObject("counts")
 
         return DatabaseManifest(
@@ -281,6 +289,10 @@ object DatabaseReader {
                     title = obj.optString("title"),
                     publisher = obj.optString("publisher"),
                     year = obj.optInt("year", 0),
+                    hierarchyJson = if (obj.has("hierarchy")) {
+                        val hierarchy = obj.opt("hierarchy") as? JSONObject ?: throw DataEaterException("Invalid source hierarchy.")
+                        hierarchy.toString().also { if (it.toByteArray(Charsets.UTF_8).size > com.dataeater.app.builder.BuilderHierarchy.MAX_BYTES) throw DataEaterException("Source hierarchy is too large.") }
+                    } else null,
                 )
             )
         }
@@ -301,7 +313,8 @@ object DatabaseReader {
                     id = obj.opt("id") as? String ?: throw DataEaterException("Invalid passage identifier."),
                     sourceId = obj.opt("source_id") as? String ?: throw DataEaterException("Invalid passage source."),
                     section = obj.optString("section"),
-                    page = obj.optInt("page", 0),
+                    page = if (!obj.has("page")) 0 else obj.opt("page") as? Int ?: throw DataEaterException("Invalid passage page."),
+                    pageEnd = if (!obj.has("page_end")) obj.optInt("page", 0) else obj.opt("page_end") as? Int ?: throw DataEaterException("Invalid passage end page."),
                     text = obj.opt("text") as? String ?: throw DataEaterException("Invalid passage text."),
                     searchContext = obj.optString("search_context", "").take(2000),
                 )
