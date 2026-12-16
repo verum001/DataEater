@@ -70,4 +70,5 @@ data class ChatMessage(
 
     /** Source diagrams retained with the actual model context, never model-authored links. */
     val diagrams: List<com.dataeater.app.model.SourceDiagram> = emptyList(),
+    val comparison: String = "",
 )

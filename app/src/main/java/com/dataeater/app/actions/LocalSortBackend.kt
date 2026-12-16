@@ -10,6 +10,11 @@ import java.nio.file.attribute.BasicFileAttributes
 /** Fixed-root file operations. Pack/model data can never select the filesystem root. */
 internal class LocalSortBackend(base: File, private val permission: () -> Unit,
     private val journal: (String) -> Unit, val renameOnly: Boolean = false) : SortedExecution.Backend {
+    interface Observer {
+        fun before(source: SortedExecution.Node, from: String, to: String, name: String)
+        fun after(source: SortedExecution.Node, result: SortedExecution.Node)
+    }
+    var observer: Observer? = null
     private val directory = base.canonicalFile.toPath()
     val root: String = directory.toString()
     init { permission(); require(!Files.isSymbolicLink(base.toPath())) { "Linked Downloads folder is not supported." }; require(Files.isDirectory(directory, NOFOLLOW_LINKS)) { "Downloads is unavailable." } }
@@ -73,7 +78,8 @@ internal class LocalSortBackend(base: File, private val permission: () -> Unit,
         val target = destination.resolve(name); path(target.toString())
         require(!Files.exists(target, NOFOLLOW_LINKS)) { "Destination already exists." }
         // No REPLACE_EXISTING, copy/delete fallback or alternate root.
-        return node(Files.move(original,target))
+        observer?.before(source,from,to,name)
+        return node(Files.move(original,target)).also { observer?.after(source,it) }
     }
     fun current(source: SortedExecution.Node): SortedExecution.Node? {
         val p=path(source.id)
@@ -85,7 +91,51 @@ internal class LocalSortBackend(base: File, private val permission: () -> Unit,
         val original=path(source.id);val folder=parent(requireNotNull(original.parent).toString())
         require(children(folder.toString()).none { ActionPacks.folded(it.name)==ActionPacks.folded(name) }) { "Name already exists in this folder." }
         val target=folder.resolve(name);path(target.toString())
-        return node(Files.move(original,target))
+        observer?.before(source,folder.toString(),folder.toString(),name)
+        return node(Files.move(original,target)).also { observer?.after(source,it) }
+    }
+    /** Journal operations retain the same root, parent and symlink checks as ordinary execution. */
+    fun recordedNode(id: String): SortedExecution.Node? {
+        val value=path(id)
+        try { Files.readAttributes(value,BasicFileAttributes::class.java,NOFOLLOW_LINKS) }
+        catch(_:java.nio.file.NoSuchFileException) { return null }
+        parent(requireNotNull(value.parent).toString());return node(value)
+    }
+    fun validateRecordedPair(original: String, target: String, requireParents: Boolean = true) {
+        val a=path(original);val b=path(target)
+        require(a!=b && ActionPacks.safeName(a.fileName.toString()) && ActionPacks.safeName(b.fileName.toString()))
+        if(renameOnly)require(a.parent==b.parent && a.fileName.toString().endsWith(".pdf",true) && b.fileName.toString().endsWith(".pdf",true))
+        else {
+            val parts=directory.relativize(requireNotNull(b.parent)).map { it.toString() }
+            require(a.parent==directory && parts.size==2 && ActionPacks.folded(parts[0])=="sorted" && RepeatSortPlanning.categories.any { ActionPacks.folded(it)==ActionPacks.folded(parts[1]) })
+            require(a.fileName==b.fileName || a.fileName.toString().endsWith(".pdf",true) && b.fileName.toString().endsWith(".pdf",true))
+        }
+        if(requireParents) { parent(requireNotNull(a.parent).toString());parent(requireNotNull(b.parent).toString()) }
+    }
+    fun fileKey(source: SortedExecution.Node): String? {
+        require(recordedNode(source.id)==source)
+        return Files.readAttributes(path(source.id),BasicFileAttributes::class.java,NOFOLLOW_LINKS).fileKey()?.toString()?.takeIf { it.length<=512 }
+    }
+    /** Large files can still move, but without a bounded digest they cannot be automatically undone. */
+    fun contentHash(source: SortedExecution.Node, cancelled: () -> Unit = {}): String? {
+        if(source.size !in 0..PdfNames.MAX_FILE_BYTES)return null
+        require(recordedNode(source.id)==source && !source.directory)
+        val digest=java.security.MessageDigest.getInstance("SHA-256");var total=0L
+        Files.newInputStream(path(source.id),NOFOLLOW_LINKS).use { input ->
+            val buffer=ByteArray(65536)
+            while(true) { cancelled();val count=input.read(buffer);if(count<0)break;total+=count;require(total<=source.size);digest.update(buffer,0,count) }
+        }
+        require(total==source.size && recordedNode(source.id)==source)
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+    fun restoreReviewed(source: SortedExecution.Node, original: String, hash: String, cancelled: () -> Unit = {}): SortedExecution.Node {
+        validateRecordedPair(original,source.id)
+        require(recordedNode(source.id)==source && contentHash(source,cancelled)==hash) { "Moved file changed." }
+        val target=path(original);val folder=parent(requireNotNull(target.parent).toString())
+        require(children(folder.toString()).none { ActionPacks.folded(it.name)==ActionPacks.folded(target.fileName.toString()) }) { "Original name is occupied." }
+        cancelled()
+        // Same no-replace API contract and external-writer limitation as forward moves. No copy/delete fallback.
+        return node(Files.move(path(source.id),target))
     }
     fun openPdf(source: SortedExecution.Node): java.io.InputStream {
         require(source.name.endsWith(".pdf",true) && source.size in 1..PdfNames.MAX_FILE_BYTES && current(source) == source && !source.directory)

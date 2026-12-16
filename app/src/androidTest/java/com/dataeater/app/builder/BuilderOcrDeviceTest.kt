@@ -54,6 +54,18 @@ class BuilderOcrDeviceTest {
             block(root, mixed)
         } finally { Thread.interrupted(); root.deleteRecursively() }
     }
+    @Test fun checkOnlySelectedPage() = workspace { root, source ->
+        val files = BuilderFiles(InstrumentationRegistry.getInstrumentation().targetContext)
+        val input = BuilderFiles.Input(Uri.fromFile(source), "mixed.pdf")
+        val visited = mutableListOf<Int>()
+        val page = files.extract(input, root, reviewPage = 2) { number, _, _ -> visited += number }
+        assertEquals(listOf(2), visited)
+        assertEquals(2, page.pages.single().number)
+        assertEquals(files.extract(input, root).pages.single().text, page.pages.single().text)
+        assertEquals(BuilderReview.fingerprint(source), page.fingerprint)
+        assertThrows(IllegalArgumentException::class.java) { files.extract(input, root, reviewPage = 5) }
+    }
+
     @Test fun mixedPdfBuildsAllPagesAndPreservesReviewLineage() = workspace { root, source ->
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val files = BuilderFiles(context)

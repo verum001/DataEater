@@ -77,6 +77,13 @@ class IllustratedPacksTest {
             })
         }
     }
+    @Test fun missingPassagePageIsNotTreatedAsFirstPhysicalPage() {
+        refused { DatabaseReader.openFile(packageFile { _, data ->
+            val chunk = JSONObject(data.getValue("chunks.jsonl").toString(Charsets.UTF_8))
+            chunk.remove("page")
+            data["chunks.jsonl"] = chunk.toString().toByteArray()
+        }) }
+    }
     @Test fun unknownPassagesAndDuplicateFigureIdsAreRejected() {
         refused { DatabaseReader.openFile(packageFile { _, d -> alterFigure(d) { it.put("passage_ids", JSONArray(listOf("missing"))) } }) }
         refused { DatabaseReader.openFile(packageFile { _, d -> val j = JSONObject(d.getValue("figures.json").toString(Charsets.UTF_8)); j.getJSONArray("figures").put(figure()); d["figures.json"] = j.toString().toByteArray() }) }

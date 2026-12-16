@@ -10,4 +10,5 @@ internal class FileReviewSession(files: File, sessionId: String) {
     private val root = File(files, "session-file-review/$id")
     val progress = File(root, "progress")
     val checkpoints = File(root, "checkpoints")
+    val operations = File(root, "operations")
 }

@@ -59,5 +59,10 @@ internal class SorterBatchMemory(private val directory:File,scope:String) {
             next[key]=Decision("changed",result?.let(::identity))
         }}
     }
+    fun recordRecovered(source:SortedExecution.Node,result:SortedExecution.Node,restored:Boolean) {
+        val key=identity(source);val decision=Decision(if(restored)"kept" else "changed",identity(result))
+        if(entries[key]==decision)return
+        update { next -> next[key]=decision }
+    }
     fun stats()=Stats(entries.count{it.value.state!="pending"},entries.size,entries.count{it.value.state=="changed"})
 }

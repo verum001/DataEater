@@ -96,6 +96,9 @@ import com.dataeater.app.chat.ChatResponder
 import com.dataeater.app.chat.SessionController
 import com.dataeater.app.chat.SessionStore
 import com.dataeater.app.data.DatabaseDeletion
+import com.dataeater.app.data.DatabaseOpening
+import com.dataeater.app.data.DatabaseOpening.Result as OpenResult
+import kotlinx.coroutines.ensureActive
 import com.dataeater.app.data.DatabaseDownloads
 import com.dataeater.app.data.DatabaseCatalog
 import com.dataeater.app.ui.DatabaseDownloadDialog
@@ -151,19 +154,6 @@ private const val MAX_RESULTS = 5
 private const val GENERATION_TIMEOUT_MS = 90_000L
 
 private const val PERF_TAG = "DataEaterPerf"
-
-/**
- * What happened when we tried to open the database the user chose.
- *
- * `Locked` is deliberately not an error. A locked database is a normal
- * database that happens to need an Unlock Code, and treating it as a failure
- * is what made the app claim the file was damaged.
- */
-private sealed class OpenResult {
-    data object Empty : OpenResult()
-    data class Ready(val database: DatabaseReader.OpenedDatabase) : OpenResult()
-    data class Locked(val status: DatabaseLock.Status.Locked) : OpenResult()
-}
 
 /**
  * How much memory this app is using right now, in megabytes.
@@ -558,6 +548,7 @@ fun DataEaterScreen(
         inputBudget: Int = 6000,
         replan: ((Int) -> BoundedGeneration.Request)? = null,
         diagrams: List<com.dataeater.app.model.SourceDiagram> = emptyList(),
+        comparison: String = "",
     ) {
         val activeEngine = engine ?: return
         val requestBehavior = replyBehavior
@@ -600,12 +591,13 @@ fun DataEaterScreen(
                 val finished = withTimeoutOrNull(GENERATION_TIMEOUT_MS) {
                     BoundedGeneration.generate(
                         engine = activeEngine,
-                        initial = BoundedGeneration.Request(prompt, if (answeredWithoutDatabase) AnswerMode.GENERAL_KNOWLEDGE else AnswerMode.DATABASE, history, sources, diagrams),
+                        initial = BoundedGeneration.Request(prompt, if (answeredWithoutDatabase) AnswerMode.GENERAL_KNOWLEDGE else AnswerMode.DATABASE, history, sources, diagrams, comparison),
                         initialBudget = inputBudget,
                         behavior = requestBehavior,
                         replan = replan,
                         onSources = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, sources = used, persist = false)?.let { session = it } },
-                        onDiagrams = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, diagrams = used, persist = false)?.let { session = it } },
+                        onComparison = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, comparison = used, persist = false)?.let { session = it } },
+                    onDiagrams = { used -> sessions.replaceMessage(answerId, stream.pending().orEmpty(), incomplete = true, diagrams = used, persist = false)?.let { session = it } },
                     ) { newText ->
                         // This callback arrives on a background thread. Compose
                         // state must be changed on the main thread, otherwise
@@ -769,59 +761,13 @@ fun DataEaterScreen(
      * Unlock Code, and the interface shows it as such instead of pretending
      * the file is broken.
      */
-    fun openSelectedDatabase(): OpenResult {
-        if (selectedDatabase.isBlank()) return OpenResult.Empty
-        if (selectedDatabase == DatabaseChoice.ALL) {
-            if (multipleDatabases.isEmpty()) return OpenResult.Empty
-            val opened = mutableListOf<DatabaseReader.OpenedDatabase>()
-            val excluded = (multipleDatabases - availableDatabases.map { it.displayName }.toSet()).toMutableList()
-            var retainedBytes = 0L
-            var retainedPassages = 0L
-            fun addToCollection(value: DatabaseReader.OpenedDatabase) {
-                retainedBytes += value.chunks.sumOf { (it.text.toByteArray(Charsets.UTF_8).size + it.searchContext.toByteArray(Charsets.UTF_8).size).toLong() }
-                retainedPassages += value.chunks.size
-                DatabaseCollection.checkSize(retainedBytes, retainedPassages)
-                opened.add(value)
-            }
-            for (candidate in availableDatabases.filter { it.displayName in multipleDatabases }) {
-                when (val status = DatabaseLock.inspect(candidate.file)) {
-                    is DatabaseLock.Status.Open -> addToCollection(DatabaseReader.openFile(candidate.file))
-                    is DatabaseLock.Status.Locked -> {
-                        val unlocked = tryRememberedLicence(candidate.file, status)
-                        if (unlocked == null) excluded.add(candidate.displayName) else addToCollection(unlocked)
-                    }
-                    is DatabaseLock.Status.Unreadable -> throw DatabaseReader.DataEaterException(
-                        "${candidate.displayName}: ${status.reason}",
-                    )
-                }
-            }
-            if (opened.isEmpty()) throw DatabaseReader.DataEaterException(
-                "No database is unlocked. Choose a database and enter its Unlock Code first.",
-            )
-            return OpenResult.Ready(DatabaseCollection.combine(opened, excluded))
-        }
-
-        val chosen = availableDatabases.firstOrNull { it.displayName == selectedDatabase }
-            ?: throw IllegalStateException("The database file is no longer there.")
-
-        return when (val status = DatabaseLock.inspect(chosen.file)) {
-            is DatabaseLock.Status.Open -> OpenResult.Ready(
-                DatabaseReader.openFile(chosen.file)
-            )
-            is DatabaseLock.Status.Locked ->
-                // A licence already entered on this phone is tried first, so a
-                // customer who has paid does not have to paste the same code
-                // every morning.
-                //
-                // It is verified in full again every time — signature, expiry,
-                // database id — so a remembered code stops working the day it
-                // expires, exactly as it should.
-                tryRememberedLicence(chosen.file, status)
-                    ?.let { OpenResult.Ready(it) }
-                    ?: OpenResult.Locked(status)
-            is DatabaseLock.Status.Unreadable ->
-                throw DatabaseReader.DataEaterException(status.reason)
-        }
+    suspend fun openSelectedDatabase(): OpenResult {
+        val job = kotlin.coroutines.coroutineContext
+        return DatabaseOpening.open(
+            selectedDatabase, availableDatabases.map { DatabaseOpening.Candidate(it.displayName, it.file) },
+            multipleDatabases.toSet(), unlock = ::tryRememberedLicence,
+            checkpoint = { job.ensureActive() },
+        )
     }
 
     /**
@@ -1205,24 +1151,23 @@ fun DataEaterScreen(
             try {
                 engine?.close()
                 engine = null
-                val newEngine = LiteRtAiEngine(
-                    modelFile = chosen.file,
-                    cacheDirectory = context.cacheDir,
-                    preferGpu = preferGpu,
-                )
+                val newEngine = LiteRtAiEngine(chosen.file, context.cacheDir, preferGpu)
                 val loadStart = System.currentTimeMillis()
-                newEngine.load()
+                com.dataeater.app.ai.ModelLoading.load(newEngine)
+                engine = newEngine
                 loadSeconds = (System.currentTimeMillis() - loadStart) / 1000.0
                 memoryMegabytes = readMemoryMegabytes()
-                engine = newEngine
                 aiStatus = "Model ready, using ${newEngine.backendInUse}."
 
                 // The session remembers which model its answers came from.
                 sessions.updateSettings(modelName = newEngine.modelName)?.let { session = it }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (problem: Exception) {
                 aiStatus = "Could not load the model: ${problem.message}"
+            } finally {
+                isBusy = false
             }
-            isBusy = false
         }
     }
 
@@ -1458,7 +1403,7 @@ fun DataEaterScreen(
         if (typed.isEmpty()) return
 
         val baseContext = if (session?.useDatabase != false) database?.let { "${it.fileName}:${it.manifest.databaseId}" + (it.contentSha256?.let { hash -> ":$hash" } ?: "") } else "general"
-        val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && active is LiteRtAiEngine && session?.useDatabase != false }
+        val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && (active is LiteRtAiEngine) && session?.useDatabase != false }
         val scopedContext = replyBehavior.memoryContext((baseContext ?: "general") + (moduleGuidance?.let { ":module:${it.fingerprint}" } ?: ""))
         val memoryContext = if (active is OpenRouterAiEngine) "online:$scopedContext" else scopedContext
         val requestBehavior = replyBehavior
@@ -1530,6 +1475,7 @@ fun DataEaterScreen(
                     answerId = answerId,
                     sources = decision.sources,
                     diagrams = decision.diagrams,
+                    comparison = decision.comparison,
                     history = decision.history,
                     contextKey = memoryContext,
                     inputBudget = inputBudget,

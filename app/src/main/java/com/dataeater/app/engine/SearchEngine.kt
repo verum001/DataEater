@@ -23,6 +23,7 @@ class SearchEngine(private val chunks: List<Chunk>) {
         }
         Indexed(chunk, words.groupingBy { it }.eachCount(), tokenize(chunk.section + " " + chunk.searchContext).toSet(), metadata, words.size)
     }
+    private val illustrations = IllustrationRanking(index.asSequence().map { it.chunk }, ::tokenize)
     private val postings: Map<String, List<Int>> = buildMap {
         val mutable = mutableMapOf<String, MutableList<Int>>()
         index.forEachIndexed { id, row ->
@@ -52,9 +53,14 @@ class SearchEngine(private val chunks: List<Chunk>) {
     private val averageLength = index.map { it.length }.average().takeIf { it.isFinite() && it > 0 } ?: 1.0
     fun search(query: String, limit: Int = 10): List<SearchResult> {
         if (limit <= 0) return emptyList()
-        val terms = tokenize(query).distinct()
-        if (terms.isEmpty()) return emptyList()
+        illustrations.numbered(query)?.let { ids ->
+            return ids.take(limit).map { SearchResult(index[it].chunk, 1.0, listOf(query.trim())) }
+        }
+        val original = tokenize(query).distinct()
         val requiredCode = ExplicitCodeQuery.pattern(query)
+        val focus = if (requiredCode == null) illustrations.focus(original) else null
+        val terms = focus?.terms ?: original
+        if (terms.isEmpty()) return emptyList()
         val scores = mutableMapOf<Int, Double>()
         val matched = mutableMapOf<Int, MutableList<String>>()
         for (term in terms) {
@@ -94,12 +100,24 @@ class SearchEngine(private val chunks: List<Chunk>) {
             if (requiredCode != null && !requiredCode.containsMatchIn(chunk.text) && !requiredCode.containsMatchIn(chunk.section)) return@forEachIndexed
             val coverage = matched.getValue(id).size.toDouble() / terms.size
             val phrase = if (terms.size > 1 && index[id].chunk.text.lowercase().contains(query.trim().lowercase())) 1.25 else 1.0
-            val item = Ranked(id, score * (0.5 + coverage) * phrase, order)
+            // Only a complete visual topic match can lift a caption over a textual reference.
+            val visual = if (focus != null && id in focus.ids) 3.0 else 1.0
+            val item = Ranked(id, score * (0.5 + coverage) * phrase * visual, order)
             if (best.size < limit) best.add(item)
             else if (bestFirst.compare(item, best.peek()) < 0) { best.poll(); best.add(item) }
         }
         return best.sortedWith(bestFirst).map { SearchResult(index[it.id].chunk, it.score, matched.getValue(it.id)) }
     }
+    internal fun matchesComponent(question: String, names: String, evidence: String): Boolean {
+        val terms = tokenize(question).toSet()
+        val source = tokenize(evidence).toSet()
+        return names.split(" · ").any { name ->
+            val words = tokenize(name).filter { it.length > 2 }.toSet()
+            val hits = words.count { it in terms && it in source }
+            words.isNotEmpty() && hits >= minOf(2, words.size)
+        }
+    }
+
     private fun tokenize(text: String): List<String> = text.lowercase().split(WORD_SEPARATOR)
         .filter { it.length >= 2 && it !in STOP_WORDS }
         .map { if (it.length >= 5 && it.endsWith("s") && !it.endsWith("ss") && !it.endsWith("us") && !it.endsWith("is") && it.all { c -> c in 'a'..'z' }) it.dropLast(1) else it }

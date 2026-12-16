@@ -97,4 +97,12 @@ class DeviceMemoryTest {
         )
         assertEquals(true, text.contains("smaller"))
     }
+    @Test
+    fun `guidance distinguishes currently available RAM and unverified compatibility`() {
+        val busyPhone = phone(totalMb = 11400, availableMb = 500)
+        val text = DeviceMemory.explain(DeviceMemory.Verdict.TOO_LARGE, 1000, busyPhone)
+        assertEquals(true, text.contains("500 MB available of 11400 MB"))
+        assertEquals(true, text.contains("headroom now"))
+        assertEquals(true, DeviceMemory.explain(DeviceMemory.Verdict.COMFORTABLE, 1000, twelveGigPhone).contains("does not verify model compatibility"))
+    }
 }

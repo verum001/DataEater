@@ -95,6 +95,7 @@ class BuilderFiles(private val context: Context) {
         JSONObject(BuilderCore.bounded(it, 65536).toString(Charsets.UTF_8))
     } ?: error("The key file could not be read.")
     fun extract(input: Input, temporary: File, ocrLanguage: OcrLanguage? = null,
+        reviewPage: Int? = null, reviewPages: Set<Int>? = null,
         progress: (page: Int, total: Int, ocr: Boolean) -> Unit = { _, _, _ -> }): BuilderCore.Document {
         require(supported(input.name)) { "Choose PDF, TXT or Markdown documents." }
         val source = File(temporary, "source-${java.util.UUID.randomUUID()}.${input.name.substringAfterLast('.')}")
@@ -129,12 +130,14 @@ class BuilderFiles(private val context: Context) {
                             item = item.nextSibling
                         }
                     }
-                    outline(document.documentCatalog.documentOutline?.firstChild, emptyList(), 0)
+                    val requested = reviewPages ?: reviewPage?.let { setOf(it) }
+                    if (requested == null) outline(document.documentCatalog.documentOutline?.firstChild, emptyList(), 0)
+                    else require(requested.isNotEmpty() && requested.all { it in 1..document.numberOfPages }) { "Choose a page from 1 to ${document.numberOfPages}." }
                     val stripper = PDFTextStripper().apply { sortByPosition = true; paragraphEnd = "\n\n" }
                     val pages = mutableListOf<BuilderCore.Page>(); val metrics = mutableListOf<BuilderQuality.Metric>(); var omitted = 0; var textBytes = 0L; var contextPath = ""
                     val ocr = ocrLanguage?.let { BuilderPdfOcr(context, source, it) }
                     try {
-                        for (index in 1..document.numberOfPages) {
+                        for (index in requested?.sorted() ?: (1..document.numberOfPages)) {
                             BuilderCore.checkpoint(); val paths = headings[index].orEmpty()
                             progress(index, document.numberOfPages, false)
                             stripper.startPage = index; stripper.endPage = index
@@ -153,7 +156,7 @@ class BuilderFiles(private val context: Context) {
                             require(textBytes <= BuilderCore.MAX_TEXT_BYTES) { "This PDF has too much text to build safely on the phone. Split it into smaller documents." }
                             metrics.add(BuilderQuality.Metric(index, text.length, size, reading))
                             // Short accepted OCR title/label pages also keep their original page number.
-                            if (text.length >= 100 || reading?.status == "used") pages.add(BuilderCore.Page(index, text, paths = paths, context = contextPath)) else omitted++
+                            if (PageSummary.keep(text) || reading?.status == "used" || (requested != null && text.isNotBlank())) pages.add(BuilderCore.Page(index, text, paths = paths, context = contextPath)) else omitted++
                             paths.values.lastOrNull()?.let { contextPath = it }
                         }
                     } finally { ocr?.close() }

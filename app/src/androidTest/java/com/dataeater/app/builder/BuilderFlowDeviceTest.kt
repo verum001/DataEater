@@ -52,11 +52,14 @@ class BuilderFlowDeviceTest {
                 assertEquals(listOf(1, 3), DatabaseReader.openFile(plain).chunks.map { c -> c.page }.distinct())
                 main { model.createSimple(false, true) }; await(model)
                 val zip = model.state.result!!.file!!; visible.add(zip); ownedWorkspaces.add(File(workspaces, model.state.reviewId!!))
+                assertNull(model.state.imported)
                 ZipFile(zip).use { archive ->
+                    assertNotNull(archive.getEntry("AI_PACK_GUIDE.md"))
                     assertTrue(archive.getEntry("LLM_PROMPT.txt") != null)
                     assertArrayEquals(source.readBytes(), archive.getInputStream(archive.getEntry("sources/source-1.txt")).readBytes())
                 }
                 main { model.importReview(Uri.fromFile(zip)) }; await(model); ownedWorkspaces.add(File(workspaces, model.state.reviewId!!))
+                assertEquals(BuilderViewModel.ReturnKind.TEXT, model.state.imported?.kind)
                 main { model.createSimple(true, true, true) }
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(instrument.uiAutomation.executeShellCommand("input keyevent KEYCODE_HOME")).use { it.readBytes() }
                 await(model)

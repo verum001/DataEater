@@ -1,0 +1,4 @@
+- Find original drawings by figure number, caption or component name in illustrated packs.
+- Use Optimise with LLM to prepare searchable page images for eligible PDFs.
+- Compare matching rows across models with their original column headings.
+- Review a previous File sorter operation and confirm an undo when safe.

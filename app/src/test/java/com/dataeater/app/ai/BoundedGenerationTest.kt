@@ -56,4 +56,16 @@ class BoundedGenerationTest {
         assertEquals(4,second.calls)
         assertNull(BoundedGeneration.overflow(IllegalStateException("Status code 3 invalid model")))
     }
+    @Test fun overflowReplanningReplacesDiagramReferencesAlongsideCitations() = runBlocking {
+        val ref = SourceDiagram("test.dataeater", "a".repeat(64), "f", "s", "sha256:" + "b".repeat(64), 1,
+            "1-1", "Invented diagram", "", "Invented", "media/a.png", "sha256:" + "c".repeat(64), "media/a.png", "sha256:" + "c".repeat(64))
+        val engine = Fake { call, _, emit -> if (call == 1) error("Input token ids are too long 2118 >= 2048") else emit("Answer") }
+        val shown = mutableListOf<List<SourceDiagram>>()
+        val tables = mutableListOf<String>()
+        BoundedGeneration.generate(engine, request("large").copy(diagrams = listOf(ref), comparison = "Original table"), 6000, ReplyBehavior(),
+            replan = { request("small") }, onDiagrams = { shown += it }, onComparison = { tables += it }) {}
+        assertEquals(listOf("Original table", ""), tables)
+        assertEquals(listOf(listOf(ref), emptyList<SourceDiagram>()), shown)
+    }
+
 }

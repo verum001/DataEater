@@ -74,7 +74,7 @@ object DatabaseReader {
         if (manifest.encryption != "none") throw DataEaterException("This database is encrypted and needs an Unlock Code.")
         if (manifest.formatVersion == 2) return IllustratedPacks.open(file, manifestText, manifest)
         val sources = parseSources(decodeText(readVerifiedBytes(openStream, manifestText, SOURCES_FILE)))
-        val chunks = parseChunks(decodeText(readVerifiedBytes(openStream, manifestText, CHUNKS_FILE)))
+        val chunks = parseChunks(readVerifiedBytes(openStream, manifestText, CHUNKS_FILE))
         return validated(OpenedDatabase(
             manifest = manifest,
             chunks = chunks,
@@ -299,11 +299,26 @@ object DatabaseReader {
         return result
     }
 
-    fun parseChunks(text: String): List<Chunk> {
-        val result = ArrayList<Chunk>()
+    fun parseChunks(text: String): List<Chunk> = parseChunkLines(text.lineSequence())
 
-        // JSONL means "one JSON object per line", so we simply read line by line.
-        text.lineSequence().forEach { line ->
+    /** Verified bytes only: decode JSONL one line at a time, without a whole UTF-16 copy.
+     * ZIP limits and SHA-256 verification still finish before any passage is returned.
+     * Encrypted envelopes keep their existing string representation/crypto contract.
+     */
+    internal fun parseChunks(bytes: ByteArray): List<Chunk> {
+        val decoder = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+            .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+        return try {
+            java.io.InputStreamReader(bytes.inputStream(), decoder).buffered().use { parseChunkLines(it.lineSequence()) }
+        } catch (_: java.nio.charset.CharacterCodingException) {
+            throw DataEaterException("The database text has a damaged encoding. It has not been opened.")
+        }
+    }
+
+    private fun parseChunkLines(lines: Sequence<String>): List<Chunk> {
+        val result = ArrayList<Chunk>()
+        lines.forEach { line ->
             if (line.isBlank()) return@forEach
             if (result.size >= DatabaseLimits.MAX_PASSAGES) throw DataEaterException("This database contains too many passages.")
             JsonSafety.check(line)

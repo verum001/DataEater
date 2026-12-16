@@ -2,7 +2,7 @@
 
 Local AI chat, document search and phone tools in one Android app.
 
-**[Download 0.2.0.2](https://github.com/verum001/DataEater/releases/tag/v0.2.0.2)** · **[Download packs](https://github.com/verum001/DataEater-Packs/releases)**
+**[Download Android 0.2.0.3](https://github.com/verum001/DataEater/releases/tag/v0.2.0.3)** · **[Download packs](https://github.com/verum001/DataEater-Packs/releases)**
 
 - Run compatible `.litertlm` models offline, or optionally connect to OpenRouter.
 - Ask questions using document packs, with page references and optional encryption.
@@ -21,4 +21,8 @@ No models or manuals are bundled. Downloads need internet; local AI and OCR do n
 
 Original software and documentation: [Apache-2.0](LICENSE). Dependencies, models and manuals keep their own terms; see [notices](THIRD_PARTY_NOTICES.md).
 
-Knowledge packs can include original diagrams and source-bound AI search descriptions. Reviewed required-context links keep conditions with technical records. [Format and compatibility](docs/HIERARCHY.md). [Linux desktop downloads](https://github.com/verum001/DataEater/releases/tag/v0.2.0.2) are separate stable/Beta source distributions.
+Try **Figure 4**, **Fig. 7.2** or **hinge assembly drawing** in an illustrated pack. Search uses printed captions and stored descriptions. A component name can lead to a drawing even when the parts list is on another page. Tap the image to zoom or open the full source page.
+
+[Create a searchable illustrated pack on Android](docs/ANDROID_BUILDER.md#searchable-page-images-without-desktop-software) with **Optimise with LLM** and one readable PDF of up to 64 pages. The exported ZIPs contain unencrypted document content. You decide whether to share them with an external AI. Use **Create** for local text and OCR.
+
+[How image search works](docs/ILLUSTRATED_PACKS.md). Reviewed required-context links keep conditions with technical records. [Format and compatibility](docs/HIERARCHY.md). [Linux desktop downloads](https://github.com/verum001/DataEater/releases/tag/v0.2.0.2) are separate stable/Beta source distributions.

@@ -236,6 +236,8 @@ fun ChatScreen(
             needsAi = !packActive && models.isEmpty() && loadedModelName == null,
             download = download,
             onDownloadAi = onDownloadAi,
+            onAddPack = onOpenModules,
+            needsPack = !packActive && databases.isEmpty() && modules.none { it.database != null },
             messages = session.messages,
             answerFooter = answerFooter,
             packMessage = packMessage, packWidgets = packWidgets, packRevision = packRevision,
@@ -294,6 +296,8 @@ private fun Conversation(
     needsAi: Boolean,
     download: ModelDownloads.State,
     onDownloadAi: () -> Unit,
+    onAddPack: (() -> Unit)? = null,
+    needsPack: Boolean = false,
     messages: List<ChatMessage>,
     isGenerating: Boolean,
     useDatabase: Boolean,
@@ -309,7 +313,8 @@ private fun Conversation(
 
     // The extra index while generating is the "Thinking" row, so the view also
     // follows an answer as it arrives rather than only after it finishes.
-    val lastIndex = messages.size - 1 + (if (isGenerating) 1 else 0) + (if (needsAi && messages.isNotEmpty()) 1 else 0) + (if (packWidgets != null) 1 else 0)
+    val showPackHint = messages.isEmpty() && needsPack && onAddPack != null
+    val lastIndex = messages.size - 1 + (if (isGenerating) 1 else 0) + (if (needsAi) 1 else 0) + (if (showPackHint) 1 else 0) + (if (packWidgets != null) 1 else 0)
     LaunchedEffect(lastIndex, packRevision) {
         if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
     }
@@ -323,7 +328,7 @@ private fun Conversation(
         if (needsAi) {
             item { Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Add AI to start chatting", style = MaterialTheme.typography.titleMedium)
-                DataEaterButton(onClick = onDownloadAi, modifier = Modifier.fillMaxWidth()) { Text("Download AI") }
+                DataEaterButton(onClick = onDownloadAi, modifier = Modifier.fillMaxWidth()) { Text("Download models") }
                 if (download.active) {
                     androidx.compose.material3.LinearProgressIndicator(progress = { download.progress }, modifier = Modifier.fillMaxWidth())
                     Text(download.message, style = MaterialTheme.typography.bodySmall)
@@ -333,6 +338,12 @@ private fun Conversation(
         }
 
 
+        if (showPackHint) item {
+            Column(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Add a pack to ask about your documents.",style=MaterialTheme.typography.bodyMedium)
+                DataEaterButton(onClick={ onAddPack?.invoke() },modifier=Modifier.fillMaxWidth()){Text("Manage packs")}
+            }
+        }
         items(messages.size) { index ->
             if (!packMessage(messages[index])) MessageBubble(
                 message = messages[index],
@@ -409,7 +420,17 @@ private fun MessageBubble(
                     SelectionContainer(modifier = Modifier.onFocusChanged {
                     onSelectionFocusChange(message.id, it.hasFocus)
                 }) {
-                        Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
+                        Column {
+                            if (message.comparison.isNotEmpty()) {
+                                Text("Source table [1]", style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text(message.comparison, style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.height(8.dp))
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            Text(text = message.text, style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
                     AnswerProvenance(message)
                     SourceDiagrams(message.diagrams)

@@ -34,13 +34,12 @@ package com.dataeater.app.data
  * | `FH_EX165W`, a real 873-page manual | 209 KB | about 1 MB |
  * | a hypothetical 10,000-page manual | — | roughly 17 MB |
  *
- * 32 MB leaves a real manual about twice the room it needs, while keeping the
- * byte array, the decoded string and the parsed objects comfortably inside the
- * heap of even a cheap phone.
- *
- * This is a mitigation, not a complete fix. A truly enormous database would
- * still need streaming parsing rather than being read whole — that is a larger
- * change, and it is listed in [docs/ROADMAP.md].
+ * The byte cap bounds untrusted input; it is not a guarantee that every valid
+ * pack fits a constrained device. Passage objects, indexes, native inference and
+ * runtime buffers also consume memory. Plain/illustrated JSONL decoding is
+ * line-wise after integrity verification, while bounded ZIP member bytes and
+ * encrypted envelopes are still retained. Device measurements remain necessary.
+
  */
 object DatabaseLimits {
 

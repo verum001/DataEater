@@ -3,18 +3,7 @@ package com.dataeater.app.ai
 import android.app.ActivityManager
 import android.content.Context
 
-/**
- * Works out whether a given model can safely be loaded on this phone.
- *
- * DataEater does not hardcode any model name. Any `.litertlm` file dropped
- * into the models folder can be loaded. That freedom needs a safety net,
- * because choosing a model that is far too large for the phone does not
- * produce a small error message - it produces a crash, or the whole system
- * killing the app to free memory.
- *
- * So before loading anything we compare the model size with the memory the
- * phone actually has free, and tell the user plainly.
- */
+/** Conservative RAM admission heuristic; it cannot establish model/runtime compatibility or accuracy. */
 object DeviceMemory {
 
     /** What the phone can tell us about its memory right now. */
@@ -26,13 +15,13 @@ object DeviceMemory {
 
     /** The three answers a model size can get. */
     enum class Verdict {
-        /** Plenty of room. Load it. */
+        /** Estimated headroom is available; compatibility is still unverified. */
         COMFORTABLE,
 
-        /** It should work, but the phone will be busy. Other apps may slow down. */
+        /** Estimated headroom is tight. */
         TIGHT,
 
-        /** Not enough memory. Loading this would very likely fail. */
+        /** Reject this attempt under the current memory heuristic. */
         TOO_LARGE,
     }
 
@@ -90,16 +79,13 @@ object DeviceMemory {
     }
 
     /** A short explanation for the user, in their language. */
-    fun explain(verdict: Verdict, fileSizeMegabytes: Int, device: Info): String = when (verdict) {
-        Verdict.COMFORTABLE -> "needs about ${fileSizeMegabytes + OVERHEAD_MEGABYTES} MB"
-
-        Verdict.TIGHT ->
-            "tight: needs about ${fileSizeMegabytes + OVERHEAD_MEGABYTES} MB, " +
-                "only ${device.availableMegabytes} MB free. Close other apps first."
-
-        Verdict.TOO_LARGE ->
-            "too large: needs about ${fileSizeMegabytes + OVERHEAD_MEGABYTES} MB but " +
-                "this phone has ${device.totalMegabytes} MB in total. " +
-                "Choose a smaller .litertlm file."
+    fun explain(verdict: Verdict, fileSizeMegabytes: Int, device: Info): String {
+        val estimate=fileSizeMegabytes+OVERHEAD_MEGABYTES
+        val facts="RAM estimate: $estimate MB; ${device.availableMegabytes} MB available of ${device.totalMegabytes} MB."
+        return when(verdict) {
+            Verdict.COMFORTABLE -> "$facts This estimate does not verify model compatibility."
+            Verdict.TIGHT -> "$facts Limited headroom; close other apps. Compatibility is not verified."
+            Verdict.TOO_LARGE -> "$facts Not enough estimated headroom now. Close other apps or choose a smaller model."
+        }
     }
 }

@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import kotlinx.coroutines.NonCancellable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dataeater.app.ai.AnswerMode
@@ -45,6 +48,10 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
     var batchChecked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var batchFinished by remember { mutableStateOf(false) }
     var batchStats by remember { mutableStateOf<SorterBatchMemory.Stats?>(null) }
+    var lastOperation by remember(sessionId) { mutableStateOf<SortOperationJournal.Batch?>(null) }
+    var operationExpanded by remember(sessionId) { mutableStateOf(false) }
+    var operationError by remember(sessionId) { mutableStateOf("") }
+    var undoCandidate by remember { mutableStateOf<SortOperationJournal.Batch?>(null) }
     var scanSummary by remember { mutableStateOf("") }
     var semanticCount by remember { mutableStateOf(0) }
     var guided by remember { mutableStateOf(false) }
@@ -187,9 +194,60 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
     fun batchScope(selected:android.net.Uri?)=selected?.toString() ?: "default-downloads"
     val reviewSession = remember(sessionId) { FileReviewSession(context.filesDir, sessionId) }
     fun memory(selected:android.net.Uri?)=SorterBatchMemory(reviewSession.progress,batchScope(selected))
-    LaunchedEffect(tree) {
-        if(fileReview){batchStats=withContext(Dispatchers.IO){runCatching{memory(tree).stats()}.getOrNull()}}
+    fun operationJournal(selected:android.net.Uri?) = AndroidSortJournal.open(reviewSession, batchScope(selected))
+    LaunchedEffect(tree,sessionId) {
+        lastOperation=null;undoCandidate=null;operationExpanded=false
+        if(fileReview)withContext(Dispatchers.IO) {
+            val stats=runCatching{memory(tree).stats()}.getOrNull()
+            val record=runCatching{operationJournal(tree).last()}
+            withContext(Dispatchers.Main) { batchStats=stats;lastOperation=record.getOrNull();operationError=if(record.isFailure)"Operation record could not be read. File changes are blocked for this source." else "" }
+        }
     }
+    fun checkOperation() {
+        if(busy)return
+        val selected=tree;busy=true;guided=true;status="Checking previous operation"
+        scope.launch {
+            try {
+                val result=SorterService.protect(context) { withContext(Dispatchers.IO) {
+                    val io=DownloadsSortAccess.open(context,selected);val journal=operationJournal(selected)
+                    val job=kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                    val result=journal.recover(io) { if(job?.isActive==false)throw CancellationException("Check stopped") }
+                    journal.syncMemory(io,memory(selected));result
+                } }
+                lastOperation=result;operationError="";operationExpanded=true;batchStats=withContext(Dispatchers.IO){memory(selected).stats()}
+            } catch(_:CancellationException) { say("Check stopped. No file changes were made.") }
+            catch(_:Exception) { operationError="Could not verify the previous operation. Check folder access and inspect the files." }
+            finally { busy=false;status="" }
+        }
+    }
+    fun undoOperation(expected:SortOperationJournal.Batch) {
+        if(busy)return
+        val selected=tree;busy=true;guided=true;repeatPlan=null;status="Undoing last batch"
+        scope.launch {
+            try {
+                val result=SorterService.protect(context) { withContext(Dispatchers.IO) {
+                    val io=DownloadsSortAccess.open(context,selected);val journal=operationJournal(selected);val ledger=memory(selected)
+                    val job=kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                    journal.undo(io,expected,cancelled={if(job?.isActive==false)throw CancellationException("Undo stopped")},
+                        progress={index,total->scope.launch{status="Undoing changes · $index of $total"}},
+                        checkpoint={step->ledger.recordRecovered(step.source,requireNotNull(step.result),true)})
+                } }
+                lastOperation=result;operationExpanded=true;say(if(result.steps.none{it.state=="done" || it.state=="undo_intent"})"Undo complete" else "Some files could not be undone. Check operation details.")
+            } catch(_:Exception) { say("Undo stopped. Check operation details before continuing.") }
+            finally {
+                withContext(NonCancellable) {
+                    val record=withContext(Dispatchers.IO){runCatching{operationJournal(selected).last()}.getOrNull()};lastOperation=record
+                    batchStats=withContext(Dispatchers.IO){runCatching{memory(selected).stats()}.getOrNull()}
+                }
+                operationExpanded=true;busy=false;status=""
+            }
+        }
+    }
+    undoCandidate?.let { expected -> AlertDialog(onDismissRequest={undoCandidate=null},title={Text("Undo last batch?")},
+        text={Text("Restore only verified unchanged files whose original names are free. Conflicting or changed files stay untouched. Created folders remain. This does not undo earlier batches.")},
+        confirmButton={DataEaterButton(onClick={undoCandidate=null;undoOperation(expected)}){Text("Confirm undo")}},
+        dismissButton={DataEaterButton(onClick={undoCandidate=null}){Text("Cancel")}}) }
+
     fun startBatch() {
         if(busy)return
         val selectedTree=tree
@@ -202,6 +260,9 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
                     status="Reading filenames"
                     val io=DownloadsSortAccess.open(context,selectedTree)
                     withContext(Dispatchers.IO) {
+                        val journal=operationJournal(selectedTree)
+                        require(journal.last()?.needsCheck!=true) { "Check the previous operation before continuing." }
+                        journal.syncMemory(io,memory(selectedTree))
                         val base=if(io.renameOnly)SortedRenaming.plan(io) else RepeatSortPlanning.generate(pack,RepeatSortPlanning.inventory(io.root,io),setOf("folder.read_metadata","folder.organise"),useTypeModel=false){_,_->error("Type-only planner does not call a model")}
                         scanSummary=SortedRenaming.describe(base.inventory,base.moves.size,io.renameOnly)
                         val ledger=memory(selectedTree);ledger.observe(base.moves);batchStats=ledger.stats()
@@ -228,7 +289,7 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
                 if(result.plan.moves.isEmpty()){batchFinished=true;say(if(batchStats?.remaining==0)"Review complete. No more changes suggested." else "No safe changes in this batch.")}
             }catch(stopped:SorterStopped){batchFinished=true;say(stopped.message ?: "Paused. Scan next to resume.")}
             catch(cancelled:CancellationException){throw cancelled}
-            catch(problem:Exception){batchFinished=true;say(if(problem.message=="Choose an on-device model below, then press Start.")requireNotNull(problem.message) else "Could not finish safely. Check the source folder and scan next. No changes were applied.")}
+            catch(problem:Exception){batchFinished=true;say(if(problem.message=="Choose an on-device model below, then press Start.")requireNotNull(problem.message) else if(problem.message=="Check the previous operation before continuing.")requireNotNull(problem.message) else "Could not finish safely. Check the source folder and scan next. No changes were applied.")}
             finally{busy=false;status=""}
         }
     }
@@ -327,23 +388,19 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
                     require(proposed.moves.none { it.name != it.source.name } || "files.rename" in permitted)
                     val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
                     if(fileReview)memory(selectedTree).record(offered.moves.filter{it.source.id !in selectedIds}.map{it.source},"kept")
-                    if(proposed.moves.isEmpty())SortedExecution.Result(emptyList(),null,false) else if(proposed.renameOnly)SortedRenaming.run(proposed,io as LocalSortBackend) { if(job?.isActive==false)throw CancellationException("Renaming stopped") } else SortedExecution.run(root, proposed.moves, io) { if (job?.isActive == false) throw CancellationException("Sorting cancelled") }
+                    if(fileReview)RecordedSortExecution.run(proposed,io as LocalSortBackend,operationJournal(selectedTree),memory(selectedTree),
+                        cancelled={if(job?.isActive==false)throw CancellationException("Sorting stopped")},
+                        progress={index,total->scope.launch{status="Applying changes · $index of $total"}})
+                    else SortedExecution.run(root, proposed.moves, io) { if (job?.isActive == false) throw CancellationException("Sorting cancelled") }
                 }
                 }
                 if(fileReview)withContext(Dispatchers.IO) {
-                    val ledger=memory(selectedTree)
-                    val completed=result.moved.map(ActionPacks::folded).toSet()
-                    val done=proposed.moves.filter{ActionPacks.folded(if(proposed.renameOnly && it.folder==".")it.name else (if(proposed.renameOnly)"" else "Sorted/")+it.folder+"/"+it.name) in completed}
-                    val io=DownloadsSortAccess.open(context,selectedTree)
-                    ledger.recordChanged(done.map{move->
-                        val parent=if(proposed.renameOnly)java.io.File(move.source.id).parentFile else java.io.File(io.root,"Sorted/${move.folder}")
-                        val target=java.io.File(parent,move.name)
-                        move.source to io.child(requireNotNull(parent).path,target.path)
-                    })
-                    ledger.record(proposed.moves.filter{it.source.name in result.skipped}.map{it.source},"uncertain")
-                    batchStats=ledger.stats();batchFinished=true
+                    val io=DownloadsSortAccess.open(context,selectedTree);operationJournal(selectedTree).syncMemory(io,memory(selectedTree))
+                    val stats=memory(selectedTree).stats();val record=operationJournal(selectedTree).last()
+                    withContext(Dispatchers.Main) { batchStats=stats;lastOperation=record;batchFinished=true;operationExpanded=result.problem!=null }
                 }
                 if (result.problem == null) { say("Done"); return@launch }
+                if(fileReview) { say("Some changes need checking. Open operation details.");return@launch }
                 if(proposed.renameOnly) { say(result.problem);return@launch }
                 val unfinished = SortedExecution.unfinished(proposed.moves,result)
                 val kept = proposed.kept + result.skipped + unfinished
@@ -354,7 +411,14 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
                     (result.problem?.let { "\n$it" } ?: ""))
             } catch (stopped:SorterStopped) { say(stopped.message ?: "Stopped safely. Check the source folder.")
             } catch (_: Exception) { say("Sorting stopped. The working folder changed or access could not be verified. Press Start for a new suggestion.") }
-            finally { if(fileReview)batchFinished=true; status = ""; busy = false }
+            finally {
+                if(fileReview)withContext(NonCancellable) {
+                    val record=withContext(Dispatchers.IO){runCatching{operationJournal(selectedTree).last()}.getOrNull()};lastOperation=record
+                    batchStats=withContext(Dispatchers.IO){runCatching{memory(selectedTree).stats()}.getOrNull()};batchFinished=true
+                    if(record?.needsCheck==true)operationExpanded=true
+                }
+                status="";busy=false
+            }
         }
     }
     fun dispatch(typed: String) {
@@ -451,11 +515,29 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
             (batchStats?.takeIf{it.total>0}?.let{"\n"+it.label()} ?: "") +
             (scanSummary.takeIf{it.isNotBlank()}?.let{"\n"+it} ?: "")) else originalStart
     val widgets: @Composable () -> Unit = {
+      if(fileReview && (lastOperation!=null || operationError.isNotBlank()))OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            val record=lastOperation
+            Text("Last operation",style=MaterialTheme.typography.titleMedium)
+            if(operationError.isNotBlank())Text(operationError)
+            if(record!=null) {
+                Text("${record.changed} changed · ${record.undone} undone" + if(record.needsCheck)" · needs checking" else "")
+                TextButton(onClick={operationExpanded=!operationExpanded}) { Text(if(operationExpanded)"Hide details" else "Operation details") }
+                if(operationExpanded)record.steps.forEach { step ->
+                    Text("${step.source.name}: ${step.label}")
+                    step.target?.let{Text(runCatching{java.io.File(record.root).toPath().relativize(java.io.File(it).toPath()).toString()}.getOrDefault("Unverified destination"),style=MaterialTheme.typography.bodySmall)}
+                    Text(step.note,style=MaterialTheme.typography.bodySmall)
+                }
+                if(record.needsCheck)DataEaterButton(onClick={checkOperation()},enabled=!busy){Text("Check previous operation")}
+                if(record.undoable && !record.needsCheck)DataEaterButton(onClick={undoCandidate=record},enabled=!busy){Text("Undo last batch")}
+            }
+        }
+      }
       if (guided) {
         if (busy) OutlinedCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator(Modifier.size(24.dp))
-                Text(when { status == "Sorting files" || status == "Loading model" || status == "Thinking locally…" || status.startsWith("Analysing downloads") || status.startsWith("Understanding PDFs") || status.startsWith("Reviewing PDFs") || status == "Reading filenames" -> status; else -> "Analysing downloads" })
+                Text(status.ifBlank{"Working…"},Modifier.semantics{liveRegion=LiveRegionMode.Polite})
             }
             if(fileReview)DataEaterButton(onClick={SorterService.requestStop()},modifier=Modifier.fillMaxWidth()) {Text("Pause / Stop")}
         } else repeatPlan?.takeIf { it.moves.isNotEmpty() }?.let { proposed ->
@@ -582,6 +664,6 @@ fun ActionPackRuntime(localEngine: LiteRtAiEngine?, module: com.dataeater.app.mo
         }
     }
     }
-    content(PackChatBinding(busy, status, "$panel:$busy:$status:${plan?.size}:${repeatPlan?.moves?.size}:$batchFinished:$semanticCount:${tree}:${checkResult?.actionsChecked}",
-        (if (guided) repeatPlan?.moves?.isNotEmpty() == true || batchFinished else panel.isNotEmpty()) || busy, startCard, { dispatch(it) }, widgets))
+    content(PackChatBinding(busy, status, "$panel:$busy:$status:${plan?.size}:${repeatPlan?.moves?.size}:$batchFinished:$semanticCount:${tree}:${checkResult?.actionsChecked}:${lastOperation?.id}:${lastOperation?.revision}:$operationError",
+        (if (guided) repeatPlan?.moves?.isNotEmpty() == true || batchFinished else panel.isNotEmpty()) || busy || lastOperation!=null || operationError.isNotBlank(), startCard, { dispatch(it) }, widgets))
 }

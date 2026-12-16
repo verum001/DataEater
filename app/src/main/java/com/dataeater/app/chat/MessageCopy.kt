@@ -27,6 +27,11 @@ object MessageCopy {
      * are not making a claim about anything.
      */
     fun forMessage(message: ChatMessage): String = buildString {
+        if (!message.fromUser && message.comparison.isNotEmpty()) {
+            appendLine("Source table [1]")
+            appendLine(message.comparison)
+            appendLine()
+        }
         append(message.text.trimEnd())
 
         if (message.fromUser) return@buildString

@@ -9,6 +9,8 @@ import org.json.JSONObject
 /** Optional source-local navigation; labels are never evidence or executable instructions. */
 class HierarchyNavigation(sources: List<SourceInfo>, chunks: List<Chunk>) {
     private data class Node(val parent: String?, val status: String, val passages: List<String>)
+    internal data class DiagramPair(val legend: Chunk, val drawing: Chunk, val names: String)
+    private val byPassage = mutableMapOf<String, MutableList<DiagramPair>>()
     private data class Tree(val nodes: Map<String, Node>, val owners: Map<String, String>, val required: Map<String, List<String>>)
     private val byId = chunks.associateBy { it.id }
     private val trees: Map<String, Tree>
@@ -33,6 +35,7 @@ class HierarchyNavigation(sources: List<SourceInfo>, chunks: List<Chunk>) {
                     nodes[id] = Node(if (row.isNull("parent_id")) null else row.getString("parent_id"), row.getString("status"), passages)
                     passages.forEach { owners[it] = id }
                 }
+                indexDiagrams(rows, nodes, source.id)
                 val required = raw.optJSONObject("required_context")
                 val dependencies = required?.keys()?.asSequence()?.associateWith { id ->
                     val refs = required.getJSONArray(id);(0 until refs.length()).map { refs.getString(it) }
@@ -41,6 +44,35 @@ class HierarchyNavigation(sources: List<SourceInfo>, chunks: List<Chunk>) {
             }
         }
     }
+
+    /** Candidate navigation stays separate from reviewed context and never crosses sources. */
+    private fun indexDiagrams(rows: JSONArray, nodes: Map<String, Node>, sourceId: String) {
+        val drawings = mutableMapOf<String, Chunk>()
+        val keys = mutableListOf<JSONObject>()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            val id = row.getString("id")
+            val node = nodes.getValue(id)
+            if (node.status != "candidate" || row.getString("origin") != "numbering") continue
+            val passage = byId[node.passages.singleOrNull() ?: continue] ?: continue
+            if (passage.sourceId != sourceId) continue
+            when (row.getString("kind")) {
+                "figure" -> if (passage.diagrams.isNotEmpty()) drawings[id] = passage
+                "table" -> if (row.optJSONArray("related_ids")?.length() == 1) keys.add(row)
+            }
+        }
+        for (row in keys) {
+            val drawing = drawings[row.getJSONArray("related_ids").getString(0)] ?: continue
+            val legend = byId.getValue(row.getJSONArray("passage_ids").getString(0))
+            if (drawing.page == legend.page) continue
+            val pair = DiagramPair(legend, drawing, row.getString("title"))
+            byPassage.getOrPut(legend.id) { mutableListOf() }.add(pair)
+            byPassage.getOrPut(drawing.id) { mutableListOf() }.add(pair)
+        }
+    }
+
+    internal fun diagramPair(chunk: Chunk, matches: (DiagramPair) -> Boolean): DiagramPair? =
+        byPassage[chunk.id]?.takeIf { it.size <= 32 }?.singleOrNull(matches)
 
     /** Source-local, explicitly reviewed evidence. Never establishes a primary search match. */
     fun required(chunk: Chunk): List<Chunk> = trees[chunk.sourceId]?.required?.get(chunk.id).orEmpty().map(byId::getValue)

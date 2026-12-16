@@ -1,3 +1,29 @@
+# 0.2.0.3 · Android Stable
+
+## Find the right drawing
+
+In an illustrated pack, try **Figure 4**, **Fig. 7.2** or **hinge assembly drawing**. DataEater gives more weight to the printed caption, so a nearby paragraph that mentions the figure is less likely to take its place.
+
+You can also search by a part name. When a parts list and a drawing share matching labels, a newly prepared pack can link them even on different pages. Open the image in chat, zoom in or choose **Full page** to check the original labels.
+
+Search uses the text, captions and descriptions stored in the pack. It works offline without a vision model. Existing illustrated packs benefit from better ranking immediately. Missing pictures and new component links require an updated pack.
+
+## Create searchable page images on Android
+
+1. In **Create pack**, choose one PDF with readable text on every page, up to 64 pages. Leave **Encrypt** off.
+2. Select **Optimise with LLM** and **Prepare optimisation ZIP**. For more than 12 pages, DataEater splits the job into numbered ZIPs.
+3. Give each ZIP to an AI that can inspect images and return files. Ask it to follow `LLM_PROMPT.txt`. Import the replies in any order on the same phone.
+
+The ZIPs contain unencrypted document content. You choose whether to share them. DataEater uploads nothing automatically. For a local text pack, use **Create**.
+
+## Other changes
+
+- Chat can show matching table rows separately for each model, with the original column headings. Check the source page for footnotes and extraction errors.
+- An optional offline page check with Gemma 4 E2B flags possible OCR errors, skipped steps and mixed columns for review.
+- File sorter can check the previous operation in the same chat and offer a confirmed undo when the files still match.
+
+This release updates Android Stable only. Install the signed APK over your existing Stable app. No model or manual is bundled with this update.
+
 # 0.2.0.2
 
 Improvement of knowledge packs.

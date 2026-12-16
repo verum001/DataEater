@@ -97,10 +97,9 @@ object IllustratedPacks {
             }
         }
         val sourcesText = DatabaseReader.decodeText(retained.getValue("sources.json"))
-        val chunksText = DatabaseReader.decodeText(retained.getValue("chunks.jsonl"))
         val sources = DatabaseReader.parseSources(sourcesText)
         val sourceRecords = JSONArray(sourcesText)
-        val chunks = DatabaseReader.parseChunks(chunksText)
+        val chunks = DatabaseReader.parseChunks(retained.remove("chunks.jsonl")!!)
         val base = DatabaseReader.validated(DatabaseReader.OpenedDatabase(manifest, chunks, sources, file.name, identity))
         val bySource = sources.associateBy { it.id }; val byChunk = chunks.associateBy { it.id }
         val sourceHashes = mutableMapOf<String, String>(); val sourcePages = mutableMapOf<String, Int>()
@@ -112,11 +111,11 @@ object IllustratedPacks {
             if (source.has("hierarchy")) require(source.getJSONObject("hierarchy").opt("total_pages") == sourcePages[id]) { "Hierarchy source page count mismatch." }
         }
         // Illustrated source links preserve exact physical page bounds.
-        chunksText.lineSequence().filter { it.isNotBlank() }.forEachIndexed { n, line ->
-            val rawPage = JSONObject(line).opt("page")
-            val passage = chunks[n]
-            require(rawPage is Int && rawPage in 1..sourcePages.getValue(passage.sourceId) &&
-                passage.pageEnd in rawPage..sourcePages.getValue(passage.sourceId)) { "Invalid illustrated passage page." }
+        // The shared parser already rejects explicit non-integer page values; a missing
+        // page defaults to 0 and fails this illustrated-only positive bounds check.
+        for (passage in chunks) {
+            require(passage.page in 1..sourcePages.getValue(passage.sourceId) &&
+                passage.pageEnd in passage.page..sourcePages.getValue(passage.sourceId)) { "Invalid illustrated passage page." }
         }
         val indexText = DatabaseReader.decodeText(retained.getValue("figures.json")); JsonSafety.check(indexText)
         val index = JSONObject(indexText); require(index.opt("version") == 1) { "Unsupported figure index." }
