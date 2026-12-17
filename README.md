@@ -21,7 +21,7 @@ No models or manuals are bundled. Downloads need internet; local AI and OCR do n
 
 Original software and documentation: [Apache-2.0](LICENSE). Dependencies, models and manuals keep their own terms; see [notices](THIRD_PARTY_NOTICES.md).
 
-Try **Figure 4**, **Fig. 7.2** or **hinge assembly drawing** in an illustrated pack. Search uses printed captions and stored descriptions. A component name can lead to a drawing even when the parts list is on another page. Tap the image to zoom or open the full source page.
+Search uses printed captions and stored descriptions. A component name can lead to a drawing even when the parts list is on another page. Tap the image to zoom or open the full source page.
 
 [Create a searchable illustrated pack on Android](docs/ANDROID_BUILDER.md#searchable-page-images-without-desktop-software) with **Optimise with LLM** and one readable PDF of up to 64 pages. The exported ZIPs contain unencrypted document content. You decide whether to share them with an external AI. Use **Create** for local text and OCR.
 
