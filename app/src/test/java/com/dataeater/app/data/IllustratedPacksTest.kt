@@ -18,6 +18,15 @@ import java.util.zip.ZipOutputStream
 class IllustratedPacksTest {
     @get:Rule val temp = TemporaryFolder()
     private val png = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0VEAAAAASUVORK5CYII=")
+    @Test fun highResolutionHeaderStillEnforcesPixelAndEdgeLimits() {
+        fun header(w: Int, h: Int) = png.copyOf().also {
+            java.nio.ByteBuffer.wrap(it).putInt(16, w).putInt(20, h)
+        }
+        assertEquals(8192 to 5789, IllustratedPacks.pngDimensions(header(8192, 5789)))
+        assertThrows(IllegalArgumentException::class.java) { IllustratedPacks.pngDimensions(header(8192,6000)) }
+        assertThrows(IllegalArgumentException::class.java) { IllustratedPacks.pngDimensions(header(8193,10)) }
+    }
+
     private fun figure() = JSONObject().put("id", "diagram1").put("source_id", "s").put("source_sha256", "sha256:" + "a".repeat(64))
         .put("page", 1).put("printed_page", "Section E, 1-1").put("caption", "Invented pump layout").put("applicability", "Invented model PX only")
         .put("asset", "media/diagram.png").put("full_page_asset", "media/diagram.png")

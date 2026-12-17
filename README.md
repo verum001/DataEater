@@ -2,7 +2,7 @@
 
 Local AI chat, document search and phone tools in one Android app.
 
-**[Download Android 0.2.0.3](https://github.com/verum001/DataEater/releases/tag/v0.2.0.3)** · **[Download packs](https://github.com/verum001/DataEater-Packs/releases)**
+**[Download Android 0.2.0.4](https://github.com/verum001/DataEater/releases/tag/v0.2.0.4)** · **[Download packs](https://github.com/verum001/DataEater-Packs/releases)**
 
 - Run compatible `.litertlm` models offline, or optionally connect to OpenRouter.
 - Ask questions using document packs, with page references and optional encryption.

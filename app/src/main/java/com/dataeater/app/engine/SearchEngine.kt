@@ -5,7 +5,7 @@ import kotlin.math.ln
 /** Cached lexical index. Rare terms and matching headings outrank common repeated words. */
 class SearchEngine(private val chunks: List<Chunk>) {
     val chunkCount: Int get() = chunks.size
-    data class SearchResult(val chunk: Chunk, val score: Double, val matchedTerms: List<String>)
+    data class SearchResult(val chunk: Chunk, val score: Double, val matchedTerms: List<String>, val schematic: Boolean = false)
     private class MetadataGroup(val terms: Set<String>, val members: MutableList<Int> = mutableListOf())
     private data class Indexed(val chunk: Chunk, val terms: Map<String, Int>, val headings: Set<String>,
                                val metadata: List<MetadataGroup>, val length: Int)
@@ -23,6 +23,7 @@ class SearchEngine(private val chunks: List<Chunk>) {
         }
         Indexed(chunk, words.groupingBy { it }.eachCount(), tokenize(chunk.section + " " + chunk.searchContext).toSet(), metadata, words.size)
     }
+    private val schematics by lazy { SchematicIndex(index.map { it.chunk }, ::tokenize) }
     private val illustrations = IllustrationRanking(index.asSequence().map { it.chunk }, ::tokenize)
     private val postings: Map<String, List<Int>> = buildMap {
         val mutable = mutableMapOf<String, MutableList<Int>>()
@@ -58,6 +59,14 @@ class SearchEngine(private val chunks: List<Chunk>) {
         }
         val original = tokenize(query).distinct()
         val requiredCode = ExplicitCodeQuery.pattern(query)
+        val electrical = requiredCode == null && SchematicIndex.requested(original)
+        if (electrical) {
+            val sheets = schematics.find(original)
+            if (sheets.isNotEmpty()) return sheets.take(limit).mapIndexed { i, chunk ->
+                SearchResult(chunk, (sheets.size - i).toDouble(), original, schematic = true)
+            }
+        }
+        val subject = if (electrical) SchematicIndex.subject(original) else emptyList()
         val focus = if (requiredCode == null) illustrations.focus(original) else null
         val terms = focus?.terms ?: original
         if (terms.isEmpty()) return emptyList()
@@ -98,6 +107,7 @@ class SearchEngine(private val chunks: List<Chunk>) {
             // Filter before top-K so an exact passage is not displaced by generic matches.
             val chunk = index[id].chunk
             if (requiredCode != null && !requiredCode.containsMatchIn(chunk.text) && !requiredCode.containsMatchIn(chunk.section)) return@forEachIndexed
+            if (subject.isNotEmpty() && !matched.getValue(id).containsAll(subject)) return@forEachIndexed
             val coverage = matched.getValue(id).size.toDouble() / terms.size
             val phrase = if (terms.size > 1 && index[id].chunk.text.lowercase().contains(query.trim().lowercase())) 1.25 else 1.0
             // Only a complete visual topic match can lift a caption over a textual reference.
@@ -108,6 +118,11 @@ class SearchEngine(private val chunks: List<Chunk>) {
         }
         return best.sortedWith(bestFirst).map { SearchResult(index[it.id].chunk, it.score, matched.getValue(it.id)) }
     }
+    internal fun symptomDrawing(question: String, key: Chunk): Chunk? {
+        if (!FAILURE.containsMatchIn(question) || key.diagrams.isEmpty()) return null
+        return schematics.drawingFor(key, tokenize(FAILURE.replace(question, " ")))
+    }
+
     internal fun matchesComponent(question: String, names: String, evidence: String): Boolean {
         val terms = tokenize(question).toSet()
         val source = tokenize(evidence).toSet()
@@ -122,6 +137,7 @@ class SearchEngine(private val chunks: List<Chunk>) {
         .filter { it.length >= 2 && it !in STOP_WORDS }
         .map { if (it.length >= 5 && it.endsWith("s") && !it.endsWith("ss") && !it.endsWith("us") && !it.endsWith("is") && it.all { c -> c in 'a'..'z' }) it.dropLast(1) else it }
     private companion object {
+        val FAILURE = Regex("""(?i)\b(?:not working|doesn’t work|doesn't work|не работает)\b""")
         val WORD_SEPARATOR = Regex("[^\\p{L}\\p{N}]+")
         val CONTENTS_LINE = Regex("[.·…]{3,}\\s*\\d+(?:-\\d+)?\\s*(?:\\n|$)")
         val STOP_WORDS = setOf(

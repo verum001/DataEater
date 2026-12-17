@@ -113,14 +113,12 @@ class ChatResponder(
             return Decision.NoModel("Type a question first.")
         }
 
-        val memory = ConversationMemory.select(history, useDatabase, contextKey, if (useDatabase) inputBudget / 5 else inputBudget / 3, textCost)
-
         if (textCost(asked) > inputBudget / 2) return Decision.NoModel("This question is too long for the model. Please ask a shorter question.")
 
         if (!useDatabase) {
             return Decision.WithoutDatabase(
                 prompt = "QUESTION: $asked",
-                history = memory,
+                history = ConversationMemory.select(history, false, contextKey, inputBudget / 3, textCost),
                 warning = NO_DATABASE_WARNING,
             )
         }
@@ -130,9 +128,14 @@ class ChatResponder(
                 "The database is not open yet. Choose one in Settings."
             )
 
+        // Cap the subject independently of the size of the preceding answer.
+        val memory = ConversationMemory.databaseSubject(history, contextKey, inputBudget / 5, textCost)
         val searchQuestion = ConversationMemory.retrievalQuestion(asked, memory)
+        // Earlier answers may refer to a different component. Keep the prior
+        // user subject for follow-ups without replaying generated claims.
+        val subject = if (searchQuestion != asked) memory.lastOrNull { it.fromUser }?.text else null
         val candidates = engine.retrieve(searchQuestion)
-        val retrieved = engine.fitContext(candidates, (inputBudget - textCost(asked) * 2 - memory.sumOf { textCost(it.text) } - instructionReserve).coerceAtLeast(1), textCost)
+        val retrieved = engine.fitContext(candidates, (inputBudget - textCost(asked) * 2 - (subject?.let(textCost) ?: 0) - instructionReserve).coerceAtLeast(1), textCost)
         if (candidates.isNotEmpty() && retrieved.isEmpty()) return Decision.NoModel("The matching passage is too long for this model. Choose a larger model, or review the database text in the builder.")
         if (retrieved.isEmpty()) {
             return Decision.NoPassages(
@@ -143,11 +146,11 @@ class ChatResponder(
         }
 
         return Decision.FromDatabase(
-            prompt = engine.buildPrompt(asked, retrieved, if (searchQuestion != asked) memory.lastOrNull { it.fromUser }?.text else null),
+            prompt = engine.buildPrompt(asked, retrieved, subject),
             sources = retrieved.map { it.citation },
             diagrams = engine.diagrams(retrieved),
             comparison = retrieved.firstOrNull()?.comparison.orEmpty(),
-            history = memory,
+            history = emptyList(),
         )
     }
 

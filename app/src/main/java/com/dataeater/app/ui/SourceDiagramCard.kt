@@ -1,10 +1,21 @@
 package com.dataeater.app.ui
 
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,7 +25,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -29,7 +39,7 @@ import java.io.File
 private sealed interface DiagramImage {
     data object Loading : DiagramImage
     data object Unavailable : DiagramImage
-    data class Ready(val bitmap: ImageBitmap) : DiagramImage
+    data class Ready(val bitmap: ImageBitmap, val width: Int, val height: Int, val detail: ByteArray?) : DiagramImage
 }
 
 @Composable
@@ -44,12 +54,13 @@ private fun diagramImage(reference: SourceDiagram, fullPage: Boolean, large: Boo
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 require(bounds.outWidth == dimensions.first && bounds.outHeight == dimensions.second)
-                val target = if (large) 2400 else 960
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > target) sample *= 2
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                val sample = diagramSample(bounds.outWidth, bounds.outHeight, large)
+                fun decode(factor: Int) = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = factor; inScaled = false })
+                val bitmap = (try { decode(sample) } catch (_: OutOfMemoryError) { decode(sample * 2) })
                     ?: error("Diagram could not be decoded.")
-                DiagramImage.Ready(bitmap.asImageBitmap())
+                DiagramImage.Ready(bitmap.asImageBitmap(), bounds.outWidth, bounds.outHeight,
+                    bytes.takeIf { large && (bitmap.width < bounds.outWidth || bitmap.height < bounds.outHeight) })
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (_: Exception) { DiagramImage.Unavailable }
             catch (_: OutOfMemoryError) { DiagramImage.Unavailable }
@@ -96,7 +107,8 @@ private fun SourceDiagramViewer(reference: SourceDiagram, close: () -> Unit) {
     var fullPage by remember { mutableStateOf(false) }
     var scale by remember(fullPage) { mutableFloatStateOf(1f) }
     var offset by remember(fullPage) { mutableStateOf(Offset.Zero) }
-    val image by diagramImage(reference, fullPage, true)
+    val whole = fullPage || reference.asset == reference.fullPageAsset
+    val image by key(whole) { diagramImage(reference, whole, true) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
@@ -108,20 +120,67 @@ private fun SourceDiagramViewer(reference: SourceDiagram, close: () -> Unit) {
                     TextButton(onClick = close) { Text("Close") }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
-                    val width = constraints.maxWidth.toFloat(); val height = constraints.maxHeight.toFloat()
-                    val transforms = rememberTransformableState { zoom, pan, _ ->
-                        scale = (scale * zoom).coerceIn(1f, 6f)
-                        val next = offset + pan
-                        val dx = width * (scale - 1f) / 2; val dy = height * (scale - 1f) / 2
-                        offset = Offset(next.x.coerceIn(-dx, dx), next.y.coerceIn(-dy, dy))
-                    }
+                    val width = constraints.maxWidth
+                    val height = constraints.maxHeight
                     when (val state = image) {
                         DiagramImage.Loading -> CircularProgressIndicator()
                         DiagramImage.Unavailable -> Text("Diagram unavailable. Restore the original source pack.")
-                        is DiagramImage.Ready -> Image(state.bitmap, contentDescription = if (fullPage) "Complete source page" else "Enlarged source diagram",
-                            contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().transformable(transforms).graphicsLayer {
-                                scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
-                            })
+                        is DiagramImage.Ready -> if (width > 0 && height > 0) {
+                            val bitmap = state.bitmap
+                            val view = DiagramViewport(width, height, state.width, state.height, scale, offset.x, offset.y)
+                            val latest by rememberUpdatedState(view)
+                            var detail by remember(reference, bitmap) { mutableStateOf<Pair<DiagramViewport, ImageBitmap>?>(null) }
+                            LaunchedEffect(reference, bitmap) {
+                                val bytes = state.detail ?: return@LaunchedEffect
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        @Suppress("DEPRECATION")
+                                        val decoder = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
+                                        try {
+                                            require(decoder.width == state.width && decoder.height == state.height)
+                                            snapshotFlow { latest }.collectLatest { target ->
+                                                if (target.pageWidth <= bitmap.width && target.pageHeight <= bitmap.height)
+                                                    return@collectLatest
+                                                delay(120)
+                                                val region = target.region()
+                                                val rect = Rect(region.left, region.top, region.right, region.bottom)
+                                                val options = BitmapFactory.Options().apply { inSampleSize = region.sample }
+                                                val rendered = decoder.decodeRegion(rect, options) ?: return@collectLatest
+                                                if (latest == target) detail = target to rendered.asImageBitmap()
+                                                else rendered.recycle()
+                                            }
+                                        } finally { decoder.recycle() }
+                                    }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                catch (_: Exception) { detail = null }
+                                catch (_: OutOfMemoryError) { detail = null }
+                            }
+                            val sharp = detail?.takeIf { it.first == view }?.second
+                            val region = sharp?.let { view.region() }
+                            val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG) }
+                            Canvas(Modifier.fillMaxSize().semantics {
+                                contentDescription = if (fullPage) "Complete source page" else "Enlarged source diagram"
+                                stateDescription = (if (region != null) "Embedded detail 1/${region.sample}" else "Pack image") + " " + (scale * 100).toInt() + "%"
+                            }.pointerInput(width, height, bitmap, fullPage) {
+                                detectTransformGestures { center, pan, zoom, _ ->
+                                    val next = (scale * zoom).coerceIn(1f, 16f)
+                                    val focus = center - Offset(width / 2f, height / 2f)
+                                    val moved = focus + pan + (offset - focus) * (next / scale)
+                                    val target = view.copy(zoom = next, panX = moved.x, panY = moved.y)
+                                    scale = next
+                                    offset = Offset(target.x, target.y)
+                                }
+                            }) {
+                                // Draw into the final screen rectangle, never magnify a screen-sized layer.
+                                val dst = if (region == null) android.graphics.RectF(view.left, view.top,
+                                    view.left + view.pageWidth, view.top + view.pageHeight)
+                                else android.graphics.RectF(view.screenX(region.left), view.screenY(region.top),
+                                    view.screenX(region.right), view.screenY(region.bottom))
+                                drawIntoCanvas { canvas ->
+                                    canvas.nativeCanvas.drawBitmap((sharp ?: bitmap).asAndroidBitmap(), null, dst, paint)
+                                }
+                            }
+                        }
                     }
                 }
                 if (reference.applicability.isNotBlank()) Text(reference.applicability, style = MaterialTheme.typography.bodySmall)

@@ -1,3 +1,21 @@
+# 0.2.0.4 · Android Stable
+
+## Sharper diagrams, stored in the database
+
+Open a drawing and pinch to zoom. DataEater shows a preview as you move, then loads the visible area in greater detail. The drawings travel inside the pack, so you can leave the original PDF off your phone.
+
+Android now opens images up to 48 megapixels with a maximum edge of 8192 pixels. When creating an illustrated pack on Android, the app gives drawings and dense tables more resolution where memory and storage allow. Older packs still open. To see finer print in an old low-resolution drawing, rebuild the pack from a better source.
+
+## Find the right wiring sheet
+
+Try **washer wiring diagram** or **whole machine wiring diagram**. In compatible illustrated manuals, search can connect a numbered component list to a nearby schematic and distinguish a component sheet from an overview. Matching depends on the captions, labels and pages included in the pack.
+
+For short follow-ups like **wiring diagram**, database chat can use your previous question from the same pack. It leaves earlier AI answers out of the new prompt to reduce unrelated replies. The model still reads the supplied text. Open the drawing to verify its labels.
+
+## Updating
+
+Install the signed APK over the previous Stable version. Keep older packs available for saved chat references. Packs above the previous image limits require this update on Android.
+
 # 0.2.0.3 · Android Stable
 
 ## Find the right drawing

@@ -51,6 +51,7 @@ class RagEngine(
         val requiredFor: List<String> = emptyList(),
         val drawingFor: String? = null,
         val comparison: String = "",
+        val schematic: Boolean = false,
     ) {
         /** For example: "HF-4500 Service Manual - 3.1 Fuel Pressure Testing - page 11" */
         val citation: String
@@ -65,14 +66,16 @@ class RagEngine(
         val primary = searchEngine.search(question, limit = if (limit == DEFAULT_CHUNK_COUNT && Regex("(?i)\\b(strokes|stages|steps|components|types)\\b").containsMatchIn(question)) 6 else limit)
         val identities = primary.map { it.chunk.id }.toSet()
         fun item(c: Chunk, score: Double, primary: Boolean) = RetrievedChunk(c, titlesById[c.sourceId] ?: c.sourceId, score, primary = primary)
-        val ranked = hierarchy.expand(primary, question).map { match ->
+        val sheet = primary.firstOrNull()?.schematic == true
+        val ranked = (if (sheet) primary else hierarchy.expand(primary, question)).map { match ->
             item(match.chunk, match.score, match.chunk.id in identities).copy(
+                schematic = sheet && match === primary.first(),
                 requiredContext = hierarchy.required(match.chunk).map { item(it, match.score, false) })
         }
         // Keep the passage that matched first. A related drawing may only accompany
         // retained evidence, and never replaces an explicit code lookup.
         val head = ranked.firstOrNull() ?: return ranked
-        if (ExplicitCodeQuery.pattern(question) != null) return ranked
+        if (sheet || ExplicitCodeQuery.pattern(question) != null) return ranked
         variantTables.match(question, head.chunk)?.let { match ->
             fun evidence(c: Chunk) = item(c, head.score, c.id in identities).copy(
                 requiredContext = hierarchy.required(c).map { item(it, head.score, false) })
@@ -86,16 +89,31 @@ class RagEngine(
         }
         val pair = hierarchy.diagramPair(head.chunk) {
             searchEngine.matchesComponent(question, it.names, it.legend.text)
-        } ?: return ranked
+        } ?: run {
+            val drawing = searchEngine.symptomDrawing(question, head.chunk) ?: return ranked
+            val support = item(drawing, head.score, false).copy(drawingFor = head.chunk.id, schematic = true,
+                requiredContext = hierarchy.required(drawing).map { item(it, head.score, false) })
+            // Keep the key and its drawing. Other sections may use the same
+            // noun for unrelated hardware. Retain direct symptom matches.
+            return listOf(head, support) + ranked.drop(1).filter {
+                it.chunk.id != drawing.id && it.primary && it.chunk.text.contains(question.trim(), ignoreCase = true)
+            }
+        }
         val fromKey = head.chunk.id == pair.legend.id
         val companion = if (fromKey) pair.drawing else pair.legend
         val support = item(companion, head.score, false).copy(drawingFor = if (fromKey) head.chunk.id else null)
         return listOf(head, support) + ranked.drop(1).filterNot { it.chunk.id == companion.id }
     }
 
+    private fun imageNotice(row: RetrievedChunk) =
+        if (row.schematic && row.chunk.diagrams.isNotEmpty())
+            "The app shows a source image for PDF page ${row.chunk.page}. Refer to it by page. Do not infer unseen connections or diagnoses."
+        else ""
+
     /** Fit complete source units. A fact is never retained without its required originals. */
     fun fitContext(retrieved: List<RetrievedChunk>, budget: Int, textCost: (String) -> Int = { it.length }): List<RetrievedChunk> {
         fun cost(row: RetrievedChunk) = textCost(row.chunk.text) + textCost(row.sourceTitle) + textCost(row.chunk.section) + 60 +
+            (if (row.schematic) textCost(imageNotice(row)) + 1 else 0) +
             (if (row.comparison.isEmpty()) 0 else textCost(row.comparison) + 48) +
             if (row.requiredFor.isEmpty()) 0 else textCost("Required source context for " + row.requiredFor.joinToString(", ") { "[000000]" })
         val groups = mutableListOf<RetrievedChunk>()
@@ -143,6 +161,7 @@ class RagEngine(
                 }
             }
             appendLine()
+            retrieved.firstOrNull { it.schematic }?.let { appendLine(imageNotice(it)) }
             if (previousQuestion != null) appendLine("Previous user question (subject only): $previousQuestion")
             appendLine("QUESTION: $question")
 

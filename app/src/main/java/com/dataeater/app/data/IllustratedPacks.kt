@@ -13,9 +13,9 @@ import java.util.zip.ZipFile
 object IllustratedPacks {
     const val INDEX_LIMIT = 256L * 1024
     const val IMAGE_LIMIT = 4L * 1024 * 1024
-    const val TOTAL_IMAGE_LIMIT = 24L * 1024 * 1024
+    const val TOTAL_IMAGE_LIMIT = 48L * 1024 * 1024
     const val MAX_FIGURES = 64
-    const val MAX_PIXELS = 12_000_000L
+    const val MAX_PIXELS = 48_000_000L
     private val requiredTexts = setOf("sources.json", "chunks.jsonl", "figures.json")
     private val texts = requiredTexts + "pages.json"
 
@@ -90,7 +90,7 @@ object IllustratedPacks {
                     require((size is Int || size is Long) && (size as Number).toLong() == bytes.size.toLong()) { "Incorrect pack member size." }
                     if (entry.name in texts) retained[entry.name] = bytes
                     else {
-                        imageBytes += bytes.size; require(imageBytes <= TOTAL_IMAGE_LIMIT) { "This preview supports at most 24 MB of diagrams per pack." }
+                        imageBytes += bytes.size; require(imageBytes <= TOTAL_IMAGE_LIMIT) { "This reader supports at most 48 MiB of diagrams per pack." }
                         pngDimensions(bytes)
                     }
                 }

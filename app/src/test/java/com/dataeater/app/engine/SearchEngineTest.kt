@@ -151,4 +151,30 @@ class SearchEngineTest {
         assertEquals("intake",SearchEngine(listOf(chunk)).search("four strokes engine").first().chunk.id)
         assertEquals("The piston moves downward.",chunk.text)
     }
+    @Test fun `top K preserves score and encounter order of complete result list`() {
+        val rows=(0 until 200).map { Chunk("r$it", "s", "Actuator", 1, "A control actuator actuator valve valve${it % 9}.") }
+        val engine=SearchEngine(rows)
+        for (q in listOf("actu", "control valve", "valve3 control", "missing actuator")) {
+            val all=engine.search(q,1000)
+            for (limit in listOf(1,3,15)) assertEquals(all.take(limit),engine.search(q,limit))
+        }
+    }
+    @Test fun `sorted prefix lookup handles word boundaries and last vocabulary word`() {
+        val rows=listOf(Chunk("a","s","",1,"alphabetic alphonso alphabetic"),Chunk("b","s","",1,"alphonse zygomatic"),Chunk("c","s","",1,"beta gamma"))
+        val engine=SearchEngine(rows)
+        assertEquals(setOf("a","b"),engine.search("alph").map { it.chunk.id }.toSet())
+        assertEquals(listOf("b"),engine.search("zygo").map { it.chunk.id })
+        assertTrue(engine.search("zzzz").isEmpty());assertTrue(engine.search("aaaa").isEmpty())
+    }
+
+    @Test fun `shared page hierarchy never hides evidence in another branch`() {
+        val page=com.dataeater.app.model.SourcePage("s",1,"E1",listOf("Electrics","Power"),"Actuator supply diagram")
+        val rows=(0 until 40).map { Chunk("r$it","s","Supply",1,"Electrical supply description.",sourcePage=page) } +
+            Chunk("other","s","Hydraulics",2,"Actuator pressure is 160 bar.")
+        val engine=SearchEngine(rows)
+        assertEquals("other",engine.search("actuator pressure").first().chunk.id)
+        assertEquals(40,engine.search("supply diagram",100).count { it.chunk.sourcePage == page })
+        assertTrue(engine.search("hydraulics").any { it.chunk.id == "other" })
+    }
+
 }

@@ -30,7 +30,10 @@ internal object MobileReview {
     private fun imageName(number: Int) = "media/page-$number.png"
     private fun textHash(doc: BuilderCore.Document) = BuilderCore.sha(BuilderReview.render(doc.pages).toByteArray())
 
-    fun prepare(workspace: File, title: String, render: (Int) -> ByteArray, prompt: String = ""): List<File> {
+    fun prepare(workspace: File, title: String, render: (Int) -> ByteArray, prompt: String = ""): List<File> =
+        preparePages(workspace, title, { render(it.number) }, prompt)
+
+    fun preparePages(workspace: File, title: String, render: (BuilderCore.Page) -> ByteArray, prompt: String): List<File> {
         val review = File(workspace, "review")
         val docs = BuilderReview.read(review).documents
         require(jobId.matches(workspace.name) && eligible(docs, false))
@@ -42,7 +45,7 @@ internal object MobileReview {
         File(review, "media").mkdir()
         for (page in doc.pages) {
             BuilderCore.checkpoint()
-            val png = render(page.number)
+            val png = render(page)
             IllustratedPacks.pngDimensions(png)
             bytes += png.size
             require(bytes <= IllustratedPacks.TOTAL_IMAGE_LIMIT) { "Too much image data. Choose a smaller PDF." }

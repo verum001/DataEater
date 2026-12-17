@@ -1,0 +1,4 @@
+- Zoom into high-resolution diagrams stored inside illustrated packs.
+- Find wiring sheets by component name or request a whole-machine overview.
+- Ask short follow-up questions without carrying earlier AI answers into the new database prompt.
+- Prepare sharper drawings and tables with Optimise with LLM.

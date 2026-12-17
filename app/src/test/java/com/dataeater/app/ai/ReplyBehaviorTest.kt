@@ -46,4 +46,14 @@ class ReplyBehaviorTest {
         assertTrue(MessageCopy.forMessage(decoded.messages.single()).contains("outside the database"))
         assertTrue(MessageCopy.forMessage(decoded.messages.single()).contains("Manual page 1"))
     }
+    @Test fun componentAnswersPreserveSourceIdentifiersAndVariants() {
+        for (strictness in DatabaseStrictness.entries) {
+            val behavior=ReplyBehavior(strictness)
+            val instruction=behavior.instruction(AnswerMode.DATABASE)
+            assertTrue(instruction.contains("exact component identifier"))
+            assertTrue(instruction.contains("do not merge different variants"))
+            assertFalse(behavior.instruction(AnswerMode.GENERAL_KNOWLEDGE).contains("exact component identifier"))
+        }
+    }
+
 }
