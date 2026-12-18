@@ -62,14 +62,13 @@ object DatabaseReader {
 
     /** Opens a plain database from a real file on the phone. */
     fun openFile(file: java.io.File): OpenedDatabase {
-        requireExists(file)
         return openPlain(file)
     }
 
     private fun openPlain(file: java.io.File): OpenedDatabase {
         val openStream = { file.inputStream() as InputStream }
         val fileName = file.name
-        val manifestText = readTextFromPackage(openStream, MANIFEST_FILE)
+        val manifestText = manifestTextOf(file)
         val manifest = parseManifest(manifestText)
         if (manifest.encryption != "none") throw DataEaterException("This database is encrypted and needs an Unlock Code.")
         if (manifest.formatVersion == 2) return IllustratedPacks.open(file, manifestText, manifest)
@@ -186,12 +185,24 @@ object DatabaseReader {
      * failing with a confusing missing-file error.
      */
     fun readManifestOnly(file: java.io.File): DatabaseManifest {
-        requireExists(file)
-        return readManifest { file.inputStream() }
+        return parseManifest(manifestTextOf(file))
     }
 
-    /** The raw manifest text, for fields we do not model but still need. */
+    /** Format 2 always begins with a manifest. Read just that bounded entry for discovery.
+     * Full open checks the central directory, membership, digests and decoded sizes.
+     * Legacy and encrypted archives retain their existing full scan and size limits. */
     fun manifestTextOf(file: java.io.File): String {
+        if (!file.isFile || file.length() > IllustratedPacks.ARCHIVE_LIMIT) requireExists(file)
+        ZipInputStream(file.inputStream().buffered()).use { zip ->
+            val entry = zip.nextEntry
+            if (entry?.name == MANIFEST_FILE && !entry.isDirectory) {
+                val text = decodeText(readEntryWithLimit(zip, MANIFEST_FILE, DatabaseLimits.MAX_ENTRY_BYTES))
+                if (parseManifest(text).formatVersion == 2) {
+                    require(text.toByteArray().size <= IllustratedPacks.INDEX_LIMIT)
+                    return text
+                }
+            }
+        }
         requireExists(file)
         return readTextFromPackage({ file.inputStream() }, MANIFEST_FILE)
     }
@@ -275,8 +286,8 @@ object DatabaseReader {
     // same parsing works on text that came out of an encrypted payload.
     // ------------------------------------------------------------------
 
-    fun parseSources(text: String): List<SourceInfo> {
-        JsonSafety.check(text)
+    fun parseSources(text: String, illustrated: Boolean = false): List<SourceInfo> {
+        if (illustrated) JsonSafety.check(text, JsonSafety.ILLUSTRATED_STRUCTURE) else JsonSafety.check(text)
         val array = JSONArray(text)
         if (array.length() > DatabaseLimits.MAX_SOURCES) throw DataEaterException("This database contains too many sources.")
         val result = ArrayList<SourceInfo>(array.length())

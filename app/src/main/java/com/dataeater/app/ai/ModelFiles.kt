@@ -37,7 +37,7 @@ object ModelFiles {
 
     /** One model file found on the phone. */
     data class ModelFile(val file: File) {
-        val displayName: String get() = file.nameWithoutExtension
+        val displayName: String get() = Gguf.displayName(file)
         val sizeInMegabytes: Long get() = file.length() / (1024 * 1024)
     }
 
@@ -85,11 +85,10 @@ object ModelFiles {
         val directory = dataEaterDirectory()
         if (!directory.exists()) directory.mkdirs()
 
-        val files = directory.listFiles() ?: return emptyList()
-
-        return files
-            .filter { it.isFile && it.name.endsWith(MODEL_EXTENSION) }
-            .sortedBy { it.name }
-            .map { ModelFile(it) }
+        return ModelDirectories.discover(directory, directory).map { ModelFile(it) }
     }
+
+    fun modelDirectory() = dataEaterDirectory()
+    fun existingModel(name: String): File? =
+        ModelDirectories.existing(name, modelDirectory(), modelDirectory())
 }

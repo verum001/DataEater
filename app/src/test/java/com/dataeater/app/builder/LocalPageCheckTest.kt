@@ -1,6 +1,7 @@
 package com.dataeater.app.builder
 
 import com.dataeater.app.ai.*
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -32,6 +33,12 @@ class LocalPageCheckTest {
         }
     }
 
+    @Test fun checkHasIsolatedInstructionsAndShortBudget() {
+        val request = JSONObject(MoeProtocol.request(1, section.prompt(), emptyList(), AnswerMode.PAGE_CHECK, ReplyBehavior()))
+        assertEquals(96, request.getInt("maxTokens"))
+        assertEquals(AnswerMode.PAGE_CHECK.systemInstruction, request.getJSONArray("messages").getJSONObject(0).getString("content"))
+        assertEquals(section.prompt(), request.getJSONArray("messages").getJSONObject(1).getString("content"))
+    }
     @Test fun independentHintsSurviveMalformedModelOutput() {
         val sections = LocalPageCheck.sections(page)
         assertNull(sections.single().parse("invalid"))

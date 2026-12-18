@@ -3,9 +3,8 @@ package com.dataeater.app.ai
 /**
  * Shared streaming interface for on-device and explicitly selected online AI.
  *
- * This interface is the reason the app is not tied to one particular
- * library. Today [LiteRtAiEngine] is the only implementation, but we can
- * add llama.cpp or anything else later without changing the rest of the app.
+ * LiteRT-LM, experimental streamed MoE and the optional online provider share
+ * the same operation. Runtime-specific budgets remain explicit.
  *
  * The interface deliberately has only one real operation: "here is some
  * text, give me an answer, and tell me as the words appear".

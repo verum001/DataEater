@@ -36,6 +36,7 @@
     </queries>
 
     <application
+        android:extractNativeLibs="true"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

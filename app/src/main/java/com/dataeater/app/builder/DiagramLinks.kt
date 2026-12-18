@@ -84,13 +84,14 @@ internal object DiagramLinks {
 
     /** Resolve after all ZIPs arrive, so a later duplicate can veto an earlier candidate. */
     fun apply(records: JSONArray, chunks: JSONArray, hierarchy: JSONObject): Int {
+        val byPage = (0 until records.length()).map { records.getJSONObject(it) }.associateBy { it.getInt("page") }
         val byId = (0 until chunks.length()).map { chunks.getJSONObject(it) }.associateBy { it.getString("id") }
         val sheets = byId.values.groupBy { it.getInt("page") }.map { (n, rows) ->
             BuilderCore.checkpoint()
             val lines = rows.flatMap { row -> row.getString("text").lineSequence().map {
                 Line(row.getString("id"), clean(it))
             }.filter { it.text.isNotEmpty() }.toList() }
-            read(n, lines, records.getJSONObject(n - 1))
+            read(n, lines, byPage[n] ?: JSONObject().put("section_path", JSONArray().put("PDF $n")))
         }
         val targets = mutableMapOf<String, String>()
         val topics = mutableMapOf<String, String>()
@@ -112,7 +113,7 @@ internal object DiagramLinks {
                 }
             } ?: continue
             val anchor = drawing.caption ?: continue
-            if (drawing.ambiguous || drawing.figure != null && sheets.count { it.figure == drawing.figure } != 1) continue
+            if (drawing.number !in byPage || drawing.ambiguous || drawing.figure != null && sheets.count { it.figure == drawing.figure } != 1) continue
             val matched = key.parts.filter { drawing.labels.isEmpty() || it.label in drawing.labels }
             if (key.key == null && drawing.number != key.number && sheets.any { other ->
                 other != key && other.scope == drawing.scope && kotlin.math.abs(other.number - drawing.number) <= 1 &&
@@ -120,7 +121,7 @@ internal object DiagramLinks {
             }) continue
             if (matched.isEmpty()) continue
             val title = if (drawing.figure != null) anchor.text else
-                records.getJSONObject(drawing.number - 1).getJSONArray("section_path").let { it.getString(it.length()-1) }
+                byPage.getValue(drawing.number).getJSONArray("section_path").let { it.getString(it.length()-1) }
             for (part in matched) {
                 if (key.number != drawing.number) targets[part.id] = anchor.id
                 topics[part.id] = title

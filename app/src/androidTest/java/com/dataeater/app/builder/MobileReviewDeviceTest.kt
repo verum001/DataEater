@@ -21,7 +21,8 @@ import java.util.zip.ZipFile
 
 class MobileReviewDeviceTest {
     @Test fun pdfToReplyToSearchablePage() = exercise(2)
-    @Test fun splitManual() = exercise(31)
+    @Test fun longManual() = exercise(500)
+    @Test fun singleManual() = exercise(31)
 
     private fun exercise(count: Int) {
         val instrument = InstrumentationRegistry.getInstrumentation()
@@ -48,18 +49,15 @@ class MobileReviewDeviceTest {
         }
         try {
             val source = File(root, "boxes.pdf")
-            val manual = InstrumentationRegistry.getArguments().getString("picoFixture")
-            if (count == 31 && manual != null) {
-                require(manual.matches(Regex("pico-[a-f0-9]{12}.pdf")))
-                File("/sdcard/Download", manual).copyTo(source)
-                require(BuilderReview.fingerprint(source) == "bc6c12c43cba947c61e76331fc6c0a9f979545ff50699b8934adcbc39d4410eb")
-            } else {
             val pdf = PdfDocument()
             try {
                 for (n in 1..count) {
                     val page = pdf.startPage(PdfDocument.PageInfo.Builder(400, 600, n).create())
                     val ink = Paint().apply { color = Color.BLACK; textSize = 14f }
                     page.canvas.drawText("Packing guide for carton number $n.", 20f, 60f, ink)
+                    if (count == 500 && n in 201..300) {
+                        page.canvas.drawText("Wiring diagram sheet $n", 20f, 105f, ink)
+                    }
                     if (n == 12) {
                         page.canvas.drawText("Figure 8. Label printer", 20f, 105f, ink)
                         page.canvas.drawCircle(100f, 150f, 16f, ink)
@@ -80,61 +78,52 @@ class MobileReviewDeviceTest {
                 }
                 source.outputStream().use { pdf.writeTo(it) }
             } finally { pdf.close() }
-            }
-            run { model = BuilderViewModel(app); model.documents(listOf(Uri.fromFile(source))) }
-            run { model.field("name", name); model.createSimple(false, true) }
-            if (count == 31) {
-                val parts = model.state.result?.parts ?: error(model.state.status)
-                val job = model.state.reviewId!!
-                owned.add(File(jobs, job))
-                owned.addAll(parts)
-                model.state.result?.file?.let { owned.add(it) }
-                assertEquals(model.state.result?.text, 3, parts.size)
-                try {
-                    for (i in parts.indices.reversed()) {
-                        val response = File(root, "response-$i.zip")
-                        ZipFile(parts[i]).use { zip ->
-                            assertNull(zip.getEntry("sources/source-1.pdf"))
-                            val reply = JSONObject(zip.getInputStream(zip.getEntry("template.json")).bufferedReader().use { it.readText() })
-                            val rows = reply.getJSONArray("pages")
-                            for (j in 0 until rows.length()) {
-                                val n = 12 * i + j + 1
-                                assertNotNull(zip.getEntry("media/page-$n.png"))
-                                rows.getJSONObject(j).put("inspected", true).put("section_path", JSONArray(listOf("Guide", "Sheet $n")))
-                                    .put("description", if (n == 13) "Cobaltwheel" else "Manual sheet $n")
-                            }
-                            BuilderCore.writeZip(response, mapOf("reply.json" to reply.toString().toByteArray()))
-                        }
-                        run { model = BuilderViewModel(app); model.importReview(Uri.fromFile(response)) }
-                        assertEquals(model.state.status, i == 0, model.state.canContinue(false))
-                        if (i > 0) assertTrue(model.state.status, model.state.reviews.single { it.id == job }.pending!!.startsWith("${3-i} of 3"))
+            run { model = BuilderViewModel(app) { root }; model.documents(listOf(Uri.fromFile(source))) }
+            run { model.field("name", name); model.createSimple(false, true, allPages = count == 31) }
+            if (count > 12) {
+                val request = model.state.result?.file ?: error(model.state.status)
+                owned.add(File(jobs, model.state.reviewId!!))
+                assertTrue(model.state.result!!.parts.isEmpty())
+                val response = File(root, "response.zip")
+                val expected = ZipFile(request).use { zip ->
+                    assertNull(zip.getEntry("sources/source-1.pdf"))
+                    fun bytes(name: String) = zip.getInputStream(requireNotNull(zip.getEntry(name))).use { it.readBytes() }
+                    val reply = JSONObject(bytes("template.json").decodeToString())
+                    val rows = reply.getJSONArray("pages")
+                    if (count == 500) {
+                        val pages = (0 until rows.length()).map { rows.getJSONObject(it).getInt("page") }
+                        assertTrue(pages.containsAll((201..300).toList()))
+                    } else assertEquals(count, rows.length())
+                    for (j in 0 until rows.length()) {
+                        val n = rows.getJSONObject(j).getInt("page")
+                        assertNotNull(zip.getEntry("media/page-$n.png"))
+                        rows.getJSONObject(j).put("inspected", true).put("section_path", JSONArray(listOf("Guide", "Sheet $n")))
+                            .put("description", if (n == 13) "Cobaltwheel" else "Manual sheet $n")
                     }
-                    owned.add(File(jobs, model.state.reviewId!!))
-                    run { model.createSimple(false, true, true) }
-                    val result = model.state.result?.file ?: error(model.state.status)
-                    owned.add(result)
-                    val db = DatabaseReader.openFile(result)
-                    assertEquals((1..31).toSet(), db.chunks.map { it.page }.toSet())
-                    val hit = SearchEngine(db.chunks).search("cobaltwheel").first().chunk
-                    assertEquals(13, hit.page)
-                    ZipFile(parts[1]).use { zip ->
-                        assertArrayEquals(zip.getInputStream(zip.getEntry("media/page-13.png")).use { it.readBytes() },
-                            IllustratedPacks.image(result, hit.diagrams.single(), true))
-                    }
-                    if (manual == null) {
-                        val rag = com.dataeater.app.engine.RagEngine(db.chunks, db.sources)
-                        val kept = rag.fitContext(rag.retrieve("ink roller location", 1), 3000)
-                        assertEquals(listOf(13, 12), kept.map { it.chunk.page })
-                        assertEquals(12, rag.diagrams(kept).first().page)
-                        assertTrue(kept.first().chunk.text.contains("Ink roller"))
-                    }
-                    instrument.sendStatus(2, android.os.Bundle().apply {
-                        putString("report", "pico=${manual != null} parts=${parts.map { it.length() }} pages=31 pack=${result.length()} hit=${hit.page}")
-                    })
-                } finally {
-                    parts.forEach { it.delete() }
-                    parts.first().parentFile?.takeIf { it.name.endsWith(job.take(8)) }?.delete()
+                    BuilderCore.writeZip(response, mapOf("reply.json" to reply.toString().toByteArray()))
+                    bytes("media/page-13.png")
                 }
+                run { model = BuilderViewModel(app) { root }; model.importReview(Uri.fromFile(response)) }
+                assertTrue(model.state.status, model.state.canContinue(false))
+                owned.add(File(jobs, model.state.reviewId!!))
+                run { model.createSimple(false, true, true) }
+                val result = model.state.result?.file ?: error(model.state.status)
+                val db = DatabaseReader.openFile(result)
+                assertEquals((1..count).toSet(), db.chunks.map { it.page }.toSet())
+                val hit = SearchEngine(db.chunks).search("cobaltwheel").first().chunk
+                assertEquals(13, hit.page)
+                assertTrue("Reuse verified diagram index", IllustratedPacks.hasVerifiedIndex(result, hit.diagrams.single()))
+                assertArrayEquals(expected, IllustratedPacks.image(result, hit.diagrams.single(), true))
+                kotlin.run {
+                    val rag = com.dataeater.app.engine.RagEngine(db.chunks, db.sources)
+                    val kept = rag.fitContext(rag.retrieve("ink roller location", 1), 3000)
+                    assertEquals(listOf(13, 12), kept.map { it.chunk.page })
+                    assertEquals(12, rag.diagrams(kept).first().page)
+                    assertTrue(kept.first().chunk.text.contains("Ink roller"))
+                }
+                instrument.sendStatus(2, android.os.Bundle().apply {
+                    putString("report", "request=${request.length()} reply=${response.length()} pages=$count images=${db.chunks.count { it.diagrams.isNotEmpty() }} pack=${result.length()} hit=${hit.page}")
+                })
                 return
             }
             val request = model.state.result?.file ?: error(model.state.status)
@@ -153,7 +142,7 @@ class MobileReviewDeviceTest {
                 bytes("media/page-2.png")
             }
             assertTrue(response.length() < request.length())
-            run { model = BuilderViewModel(app); model.importReview(Uri.fromFile(response)) }
+            run { model = BuilderViewModel(app) { root }; model.importReview(Uri.fromFile(response)) }
             assertTrue(model.state.status, model.state.illustratedReturn)
             owned.add(File(jobs, model.state.reviewId!!))
             assertTrue(model.state.canContinue(false))

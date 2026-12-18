@@ -1,0 +1,3 @@
+Open Download packs to see the online catalogue immediately. Install File sorter offline from Pack settings.
+Prepare a single optimisation ZIP for eligible manuals, or let a local model pick headings and captions offline.
+Try compatible GGUF text models on supported ARM64 phones. The experimental CPU engine can cache experts when memory allows. Verify the file before loading.

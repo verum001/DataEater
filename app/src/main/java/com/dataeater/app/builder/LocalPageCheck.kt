@@ -10,6 +10,11 @@ import org.json.JSONObject
 internal object LocalPageCheck {
     enum class Model(val label: String, val filename: String) {
         GEMMA("Gemma 4 E2B", "gemma-4-E2B-it-gpu.litertlm"),
+        SMALL("Qwen 2.5 1.5B", ModelCatalog.entries.first { it.id == "qwen15" }.fileName),
+        MEDIUM("Qwen 3 1.7B", ModelCatalog.entries.first { it.id == "qwen17" }.fileName),
+        LARGE("Qwen 3 4B", ModelCatalog.entries.first { it.id == "qwen4" }.fileName),
+        LFM("LFM2 8B · MoE (experimental)", MoeModel.LFM2.filename),
+        QWEN("Qwen4 35B · MoE", StreamedMoeAiEngine.FILE_NAME)
     }
 
     enum class Reason(val hint: String) {
@@ -107,18 +112,18 @@ internal object LocalPageCheck {
     }
 
     fun engine(context: Context, model: Model): LocalAiEngine {
-        val file = requireNotNull(ModelFiles.findAll(context).firstOrNull { it.file.name == model.filename }?.file) { "Install ${model.label} in Settings first." }
-        if (model == Model.GEMMA) {
+        val file = requireNotNull(ModelFiles.existingModel(model.filename)) { "Install ${model.label} in Settings first." }
+        if (!StreamedMoeAiEngine.isModel(file)) {
             val entry = requireNotNull(ModelCatalog.forFile(file.name))
             require(file.length() == entry.bytes && BuilderReview.fingerprint(file) == entry.sha256) {
-                "Gemma verification failed. Check the downloaded model."
+                "${model.label} verification failed. Check the downloaded model."
             }
             val size = (entry.bytes / 1048576).toInt()
             require(DeviceMemory.verdict(size, DeviceMemory.read(context)) == DeviceMemory.Verdict.COMFORTABLE) {
                 "Close other apps or unload the chat model before checking a page."
             }
         }
-        return LiteRtAiEngine(file, context.cacheDir, preferGpu = true)
+        return LocalEngineFactory.create(context, file, preferGpu = true)
     }
 
     suspend fun read(engine: LocalAiEngine, section: Section): Reading = withTimeout(600_000) {

@@ -73,8 +73,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.foundation.clickable
 import com.dataeater.app.ui.ModelDownloadDialog
 import com.dataeater.app.ui.ModelDownloadUiState
+import com.dataeater.app.ai.LocalEngineFactory
 import com.dataeater.app.ai.ModelCatalog
 import com.dataeater.app.ai.ModelDownloads
+import com.dataeater.app.ai.MoeModel
+import com.dataeater.app.ai.StreamedMoeAiEngine
 import com.dataeater.app.ai.ModelFiles
 import com.dataeater.app.data.DatabaseFiles
 import com.dataeater.app.data.DatabaseLock
@@ -247,6 +250,7 @@ private fun ModelManagementContent(state: SettingsState, onDownloadModels: () ->
         else -> LoadableModels(state)
     }
     DataEaterButton(onClick = onDownloadModels, modifier = Modifier.fillMaxWidth()) { Text("Download models") }
+    Text("For GGUF, copy a complete text model to the DataEater folder and tap Refresh. SafeTensors and split files need conversion first.", style = MaterialTheme.typography.bodySmall)
     DataEaterButton(onClick = state.onRescanModels, enabled = !state.isBusy) { Text("Refresh") }
     if (state.download.active) {
         LinearProgressIndicator(progress = { state.download.progress }, modifier = Modifier.fillMaxWidth())
@@ -279,7 +283,7 @@ private fun NoModelsYet(state: SettingsState) {
         style = MaterialTheme.typography.bodyMedium,
     )
     Text(
-        text = "Put a .litertlm file into ${ModelFiles.dataEaterDirectory().absolutePath}",
+        text = "Model folder: ${ModelFiles.modelDirectory().absolutePath}",
         modifier = Modifier.padding(top = 4.dp),
         style = MaterialTheme.typography.bodySmall,
         fontFamily = FontFamily.Monospace,
@@ -308,6 +312,7 @@ private fun LoadableModels(state: SettingsState) {
             text = {
                 Text(
                     "Delete ${model.file.name} (${model.sizeInMegabytes} MB) from this phone? " +
+                        "Other apps using this file will lose access. " +
                         "You will need to copy the file back to use it again." +
                         if (model.displayName == state.loadedModelName) {
                             " The loaded model will be closed first."
@@ -342,7 +347,8 @@ private fun LoadableModels(state: SettingsState) {
                 model.sizeInMegabytes.toInt(),
                 state.deviceInfo,
             )
-            val canLoad = verdict != DeviceMemory.Verdict.TOO_LARGE
+            val moe = MoeModel.find(model.file.name)
+            val canLoad = if (StreamedMoeAiEngine.isModel(model.file)) StreamedMoeAiEngine.supportedDevice() && !state.deviceInfo.isLowMemory && state.deviceInfo.availableMegabytes >= (moe?.baseline?.minimumMiB ?: 2048) else verdict != DeviceMemory.Verdict.TOO_LARGE
 
             Row(
                 modifier = Modifier
@@ -367,7 +373,13 @@ private fun LoadableModels(state: SettingsState) {
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                     )
-                    if (verdict != DeviceMemory.Verdict.COMFORTABLE) {
+                    if (moe == MoeModel.LFM2) {
+                        Text("Experimental LFM2 · CPU · needs 3 GiB available RAM. Automatically uses a 1.5 GiB expert cache when memory allows. Check answers against the source.", style = MaterialTheme.typography.labelSmall)
+                    } else if (moe == MoeModel.QWEN4) {
+                        Text("Experimental CPU streaming · storage-backed experts · needs 3.5 GB free RAM. Chat and local indexing. Up to 768 reply tokens.", style = MaterialTheme.typography.labelSmall)
+                    } else if (StreamedMoeAiEngine.isModel(model.file)) {
+                        Text("Experimental GGUF · CPU. Checks architecture and RAM on load. Dense models must fit in memory. Compatible MoE models can stream experts.", style = MaterialTheme.typography.labelSmall)
+                    } else if (verdict != DeviceMemory.Verdict.COMFORTABLE) {
                         Text(
                             text = DeviceMemory.explain(
                                 verdict,
@@ -392,6 +404,19 @@ private fun LoadableModels(state: SettingsState) {
                 }
             }
 
+            if (moe == MoeModel.QWEN4 && StreamedMoeAiEngine.supportedDevice()) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var cache by remember { mutableStateOf(LocalEngineFactory.cacheEnabled(context)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Use 1.5 GiB expert cache", Modifier.weight(1f))
+                    androidx.compose.material3.Switch(cache, { enabled ->
+                        cache = enabled
+                        LocalEngineFactory.enableCache(context, enabled)
+                    }, enabled = !state.isModelBusy)
+                }
+                Text("Experimental. Applies on next load to chat and local indexing. Below 7.5 GiB available RAM the app starts without a cache. Speed depends on the device.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
             if (model != state.models.last()) {
                 HorizontalDivider(
                     modifier = Modifier.padding(top = 10.dp),
@@ -756,4 +781,3 @@ private fun StatusLine(text: String, isRunning: Boolean) {
         )
     }
 }
-

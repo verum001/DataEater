@@ -1,3 +1,8 @@
+0.2.0.5
+- Open Download packs to see the online catalogue immediately. Install File sorter offline from Pack settings.
+- Prepare a single optimisation ZIP for eligible manuals, or let a local model pick headings and captions offline.
+- Try compatible GGUF text models on supported ARM64 phones. The experimental CPU engine can cache experts when memory allows. Verify the file before loading.
+
 0.2.0.4
 - Zoom into high-resolution diagrams stored inside illustrated packs.
 - Find wiring sheets by component name or request a whole-machine overview.

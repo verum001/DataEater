@@ -74,8 +74,8 @@ object BuilderReview {
         File(folder, "README.md").writeText("# Review extracted text\n\nKeep original/ and review.json unchanged. Give LLM_PROMPT.txt and one original batch to a reviewer. Save complete checked text in the matching reviewed/ file, and uncertainties in notes/. Preserve all page markers. Verify technical corrections against the PDF. Build using Build reviewed text in DataEater, or dataeater-builder build-reviewed THIS_FOLDER -o result.dataeater on Linux. No upload is performed. Page metrics record any OCR used during extraction; check recognised text against the source pages.\n")
     }
     data class Imported(val documents: List<BuilderCore.Document>, val numericChanges: Int)
-    fun read(folder: File): Imported {
-        val manifest = JSONObject(File(folder, "review.json").inputStream().use { BuilderCore.bounded(it, 1024 * 1024) }.toString(Charsets.UTF_8))
+    fun read(folder: File, privateManual: Boolean = false): Imported {
+        val manifest = JSONObject(File(folder, "review.json").inputStream().use { BuilderCore.bounded(it, (if (privateManual) 6L else 1L) * 1024 * 1024) }.toString(Charsets.UTF_8))
         require(manifest.optString("format") == "dataeater-review" && manifest.optInt("version") == 1) { "Unsupported review package." }
         val sources = manifest.getJSONArray("documents")
         require(sources.length() in 1..1000) { "Invalid review document count." }

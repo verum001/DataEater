@@ -15,8 +15,8 @@ android {
         applicationId = "com.dataeater.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 26
-        versionName = "0.2.0.4"
+        versionCode = 27
+        versionName = "0.2.0.5"
         // LiteRT-LM ships native inference only for these 64-bit ABIs.
         // Avoid an installable 32-bit APK that would fail when loading AI.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -38,6 +38,8 @@ android {
             }
         }
     }
+    packaging { jniLibs.useLegacyPackaging = true }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

@@ -1,6 +1,8 @@
 package com.dataeater.app.builder
 
 import com.dataeater.app.ui.theme.DataEaterButton
+import com.dataeater.app.ai.Gguf
+import com.dataeater.app.ai.ModelFiles
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -28,9 +30,12 @@ import java.io.File
 fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseReady: (File) -> Unit, onBack: () -> Unit) {
     val state = model.state
     var encrypted by rememberSaveable { mutableStateOf(false) }
+    var allPages by rememberSaveable { mutableStateOf(false) }
     var optimise by rememberSaveable { mutableStateOf(false) }
+    var local by rememberSaveable { mutableStateOf(false) }
     var showCheck by rememberSaveable { mutableStateOf(false) }
     var pageNumber by rememberSaveable { mutableStateOf("1") }
+    var custom by rememberSaveable { mutableStateOf<String?>(null) }
     var checkModel by rememberSaveable { mutableStateOf(LocalPageCheck.Model.GEMMA) }
     var checking by rememberSaveable { mutableStateOf(false) }
     var setup by remember { mutableStateOf(false) }
@@ -56,7 +61,8 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
         if (!canUseDatabase) return
         if (Build.VERSION.SDK_INT >= 33) notification.launch(Manifest.permission.POST_NOTIFICATIONS)
         checking = false; notice = true; exportingZip = optimise && !continued
-        model.createSimple(encrypted, optimise, continued)
+        model.createSimple(encrypted, optimise, continued, checkModel.takeIf { local && !continued && custom == null },
+            allPages, custom.takeIf { local && !continued })
     }
     BackHandler(onBack = onBack)
     if (setup) AlertDialog(onDismissRequest = { setup = false }, title = { Text("Create secret key vault?") },
@@ -117,19 +123,67 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Optimise with LLM", Modifier.padding(top = 12.dp))
-                Switch(optimise, { optimise = it }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = "Optimise with LLM" })
+                Switch(optimise, { optimise = it; if (it) local = false }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = "Optimise with LLM" })
             }
-            if (optimise) {
-                Text("For searchable images, choose one PDF with up to 64 readable pages and turn off Encrypt. DataEater splits longer jobs into ZIPs of up to 12 pages. Other files use standard text review.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Improve with local AI", Modifier.padding(top = 12.dp))
+                Switch(local, { local = it; if (it) { optimise = false; showCheck = false } },
+                    enabled = !state.busy, modifier = Modifier.semantics { contentDescription = "Improve with local AI" })
+            }
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val trusted = remember(local, canUseDatabase) {
+                if (local && canUseDatabase) ModelFiles.findAll(context).map { it.file }.filter {
+                    Gguf.custom(it) && Gguf.trusted(context, it) != null
+                }.map { it.name } else emptyList()
+            }
+            val installed = remember(local, canUseDatabase) {
+                if (local && canUseDatabase) LocalPageCheck.Model.entries.filter {
+                    com.dataeater.app.ai.ModelFiles.existingModel(it.filename) != null
+                } else emptyList()
+            }
+            if (local) {
+                LaunchedEffect(installed, trusted) {
+                    if (custom?.let { it in trusted } != true) custom = null
+                    if (installed.isEmpty() && custom == null) custom = trusted.firstOrNull()
+                    if (checkModel !in installed && installed.isNotEmpty()) checkModel = installed.first()
+                }
+                Text("Local model", fontWeight = FontWeight.Bold)
+                Text("Index headings for search on this phone. The model picks lines from the text. No uploads, images or automatic corrections.")
+                for (option in installed) {
+                    FilterChip(selected = custom == null && checkModel == option, onClick = { custom = null; checkModel = option },
+                        enabled = !state.busy, label = { Text(option.label) })
+                }
+                for (name in trusted) {
+                    FilterChip(selected = custom == name, onClick = { custom = name },
+                        enabled = !state.busy, label = { Text(name) })
+                }
+                if (custom != null) Text("Experimental GGUF. Check the headings on a short sample first.")
+                else if (installed.isEmpty()) Text("Install a supported model or load a trusted GGUF in Model settings first.")
+                else {
+                    if (checkModel == LocalPageCheck.Model.LFM) Text("Experimental. Try a short document first and check the selected headings.")
+                    if (checkModel == LocalPageCheck.Model.QWEN) Text("Experimental MoE can take minutes per group. Try a short document first.")
+                    Text("For long jobs, keep the phone powered. After a stop, create again with the same files and model to reuse cached choices.")
+                }
+            } else if (optimise) {
+                Text("One ZIP out, one reply ZIP back. For images, choose one readable PDF and turn off Encrypt. Other inputs use text review.")
+                if (!encrypted) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Include all eligible page images", Modifier.weight(1f))
+                        Switch(allPages, { allPages = it }, enabled = !state.busy,
+                            modifier = Modifier.semantics { contentDescription = "Include all eligible page images" })
+                    }
+                    Text(if (allPages) "Larger ZIP. Check available storage and the receiving AI’s file limit."
+                        else "Keep detected drawings, tables and nearby pages. If none are detected, include all eligible pages. Search keeps all extracted text.")
+                }
                 Text("ZIPs contain unencrypted source material even if Encrypt is on. Nothing is uploaded automatically.")
             } else {
                 Text("Create a searchable text pack on this phone. Images stay in the original documents.")
             }
             BuilderOcrSettings(model)
-            TextButton(onClick = { showCheck = !showCheck }, enabled = !state.busy) {
+            if (!local) TextButton(onClick = { showCheck = !showCheck }, enabled = !state.busy) {
                 Text(if (showCheck) "Hide page check" else "Check a page with local AI")
             }
-            if (showCheck) {
+            if (showCheck && !local) {
                 Text("Choose one file. Check its extracted text before creating a pack. AI can miss errors and cannot see diagrams. Nothing is changed or uploaded.")
                 OutlinedTextField(pageNumber, { value ->
                     if (value.length <= 5 && value.all { it in '0'..'9' }) pageNumber = value
@@ -138,6 +192,7 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
                     FilterChip(selected = checkModel == option, onClick = { checkModel = option },
                         enabled = !state.busy, label = { Text(option.label) })
                 }
+                if (checkModel == LocalPageCheck.Model.QWEN) Text("Qwen4 may take several minutes per section. Keep DataEater open.")
                 val page = pageNumber.toIntOrNull() ?: 0
                 DataEaterButton(onClick = {
                     if (Build.VERSION.SDK_INT >= 33) notification.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -152,8 +207,8 @@ fun BuilderScreen(model: BuilderViewModel, canUseDatabase: Boolean, onDatabaseRe
             val named = state.fields["name"].orEmpty().isNotBlank()
             val ready = !state.busy && canUseDatabase
             DataEaterButton(onClick = { create(false) },
-                enabled = ready && named && state.inputs.isNotEmpty() && (optimise || !encrypted || state.vaultReady),
-                modifier = Modifier.fillMaxWidth()) { Text(if (optimise) "Prepare optimisation ZIP" else "Create") }
+                enabled = ready && named && (!local || (custom?.let { it in trusted } ?: (checkModel in installed))) && state.inputs.isNotEmpty() && (optimise || !encrypted || state.vaultReady),
+                modifier = Modifier.fillMaxWidth()) { Text(if (optimise) "Prepare optimisation ZIP" else if (local) "Create with local AI" else "Create") }
             if (optimise) {
                 HorizontalDivider()
                 Text("Already have a result?", fontWeight = FontWeight.Bold)
@@ -254,6 +309,7 @@ private fun PageOverview(
                     DataEaterButton(onClick = batch, modifier = Modifier.fillMaxWidth()) {
                         Text("Check all flagged pages (${summary.rows.size})")
                     }
+                    if (selected == LocalPageCheck.Model.QWEN) Text("This model may take several minutes. Keep DataEater open.")
                 }
                 if (batchLabel.isNotEmpty()) Text(batchLabel)
                 for (i in start until end) {

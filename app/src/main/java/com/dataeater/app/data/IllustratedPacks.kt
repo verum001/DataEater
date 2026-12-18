@@ -11,10 +11,11 @@ import java.util.zip.ZipFile
 
 /** Experimental plain format v2. Original figures are data, never executable pack content. */
 object IllustratedPacks {
-    const val INDEX_LIMIT = 256L * 1024
+    const val INDEX_LIMIT = 6L * 1024 * 1024
     const val IMAGE_LIMIT = 4L * 1024 * 1024
-    const val TOTAL_IMAGE_LIMIT = 48L * 1024 * 1024
-    const val MAX_FIGURES = 64
+    // The existing ZIP directory and per-entry budgets bound maximum useful file size.
+    const val ARCHIVE_LIMIT = DatabaseLimits.MAX_ENTRIES * IMAGE_LIMIT + DatabaseLimits.MAX_SCAN_BYTES
+    fun scanBudget(length: Long) = minOf(ARCHIVE_LIMIT, DatabaseLimits.MAX_SCAN_BYTES + 2 * length)
     const val MAX_PIXELS = 48_000_000L
     private val requiredTexts = setOf("sources.json", "chunks.jsonl", "figures.json")
     private val texts = requiredTexts + "pages.json"
@@ -23,14 +24,15 @@ object IllustratedPacks {
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     fun fileHash(file: File): String {
-        require(file.isFile && file.length() in 1..DatabaseLimits.MAX_PACKAGE_BYTES) { "Pack is missing or too large." }
+        require(file.isFile && file.length() in 1..ARCHIVE_LIMIT) { "Pack is missing or too large." }
         val digest = MessageDigest.getInstance("SHA-256")
         var total = 0L
         file.inputStream().use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val n = input.read(buffer); if (n < 0) break
-                total += n; require(total <= DatabaseLimits.MAX_PACKAGE_BYTES) { "Pack grew beyond its size limit." }
+                total += n; require(total <= ARCHIVE_LIMIT) { "Pack grew beyond its size limit." }
                 digest.update(buffer, 0, n)
             }
         }
@@ -52,22 +54,25 @@ object IllustratedPacks {
         // Import/download validation runs on a private .part file before atomic publication.
         val referenceName = file.name.takeIf(SourceDiagram::validPackName) ?: "staged.dataeater"
         require(manifestText.toByteArray().size <= INDEX_LIMIT) { "Illustrated pack manifest is too large." }
+        val before = stamp(file)
         val identity = fileHash(file)
         val json = JSONObject(manifestText)
         val fingerprints = json.getJSONObject("files")
         val names = fingerprints.keys().asSequence().toSet()
-        require(names.containsAll(requiredTexts) && names.size <= MAX_FIGURES * 2 + texts.size &&
+        require(names.containsAll(requiredTexts) && names.size <= DatabaseLimits.MAX_ENTRIES - 1 &&
             names.all { it in texts || SourceDiagram.ASSET.matches(it) }) { "Unexpected illustrated pack files." }
         val retained = mutableMapOf<String, ByteArray>()
-        var total = 0L; var imageBytes = 0L
+        var total = 0L; var metadata = 0L
+        val scan = scanBudget(file.length())
         ZipFile(file).use { zip ->
+            require(zip.size() <= DatabaseLimits.MAX_ENTRIES)
             val members = mutableListOf<java.util.zip.ZipEntry>()
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
-                require(members.size < MAX_FIGURES * 2 + texts.size + 1) { "Too many illustrated pack entries." }
+                require(members.size < DatabaseLimits.MAX_ENTRIES) { "Too many illustrated pack entries." }
                 members += entries.nextElement()
             }
-            require(members.size <= MAX_FIGURES * 2 + texts.size + 1 && members.firstOrNull()?.name == "manifest.json" &&
+            require(members.size <= DatabaseLimits.MAX_ENTRIES && members.firstOrNull()?.name == "manifest.json" &&
                 members.none { it.isDirectory } && members.map { it.name }.toSet().size == members.size &&
                 members.map { it.name }.toSet() == names + "manifest.json") { "Duplicate, missing or unexpected illustrated pack entry." }
             for (entry in members) {
@@ -78,26 +83,24 @@ object IllustratedPacks {
                     in texts -> DatabaseLimits.MAX_ENTRY_BYTES
                     else -> IMAGE_LIMIT
                 }
+                val isImage = entry.name !in texts && entry.name != "manifest.json"
+                val remaining = if (isImage) scan - total else minOf(scan - total, DatabaseLimits.MAX_SCAN_BYTES - metadata)
+                require(entry.size in 0..minOf(limit, remaining)) { "Invalid or oversized pack member." }
                 val bytes = zip.getInputStream(entry).use {
-                    DatabaseReader.readEntryWithLimit(it, entry.name, limit, DatabaseLimits.MAX_SCAN_BYTES - total)
+                    DatabaseReader.readEntryWithLimit(it, entry.name, entry.size, remaining, scan)
                 }
+                if (!isImage) metadata += bytes.size
                 total += bytes.size
                 if (entry.name == "manifest.json") {
                     require(DatabaseReader.decodeText(bytes) == manifestText) { "Pack changed while opening." }
                 } else {
-                    DatabaseIntegrity.verify(manifestText, entry.name, bytes)
-                    val size = fingerprints.getJSONObject(entry.name).opt("bytes")
-                    require((size is Int || size is Long) && (size as Number).toLong() == bytes.size.toLong()) { "Incorrect pack member size." }
-                    if (entry.name in texts) retained[entry.name] = bytes
-                    else {
-                        imageBytes += bytes.size; require(imageBytes <= TOTAL_IMAGE_LIMIT) { "This reader supports at most 48 MiB of diagrams per pack." }
-                        pngDimensions(bytes)
-                    }
+                    DatabaseIntegrity.verifyMember(fingerprints, entry.name, bytes)
+                    if (isImage) pngDimensions(bytes) else retained[entry.name] = bytes
                 }
             }
         }
         val sourcesText = DatabaseReader.decodeText(retained.getValue("sources.json"))
-        val sources = DatabaseReader.parseSources(sourcesText)
+        val sources = DatabaseReader.parseSources(sourcesText, illustrated = true)
         val sourceRecords = JSONArray(sourcesText)
         val chunks = DatabaseReader.parseChunks(retained.remove("chunks.jsonl")!!)
         val base = DatabaseReader.validated(DatabaseReader.OpenedDatabase(manifest, chunks, sources, file.name, identity))
@@ -117,9 +120,9 @@ object IllustratedPacks {
             require(passage.page in 1..sourcePages.getValue(passage.sourceId) &&
                 passage.pageEnd in passage.page..sourcePages.getValue(passage.sourceId)) { "Invalid illustrated passage page." }
         }
-        val indexText = DatabaseReader.decodeText(retained.getValue("figures.json")); JsonSafety.check(indexText)
+        val indexText = DatabaseReader.decodeText(retained.getValue("figures.json")); JsonSafety.check(indexText, JsonSafety.ILLUSTRATED_STRUCTURE)
         val index = JSONObject(indexText); require(index.opt("version") == 1) { "Unsupported figure index." }
-        val figures = index.getJSONArray("figures"); require(figures.length() in 1..MAX_FIGURES) { "Invalid figure count." }
+        val figures = index.getJSONArray("figures"); require(figures.length() in 1..DatabaseLimits.MAX_PASSAGES) { "Invalid figure count." }
         val ids = mutableSetOf<String>(); val usedAssets = mutableSetOf<String>()
         val links = mutableMapOf<String, MutableList<SourceDiagram>>()
         fun field(j: JSONObject, name: String, min: Int, max: Int): String = (j.opt(name) as? String)
@@ -158,20 +161,47 @@ object IllustratedPacks {
         require(usedAssets == names - texts) { "Unreferenced diagram files." }
         val pageMetadata = retained["pages.json"]?.let { IllustratedPages.read(DatabaseReader.decodeText(it), chunks, sourceHashes, sourcePages, links.values.flatten().distinctBy { d -> d.figureId }) }.orEmpty()
         require(fileHash(file) == identity) { "Pack changed while opening." }
+        if (before != null && before == stamp(file) && file.name == referenceName) {
+            verified = Verified(before, links.values.asSequence().flatten().toSet())
+        }
         return base.copy(chunks = chunks.map { it.copy(diagrams = links[it.id].orEmpty(), sourcePage = pageMetadata[it.id]) })
+    }
+
+    // One immutable map of approved references. Never cache pixels or untrusted chat data.
+    // Revalidate after a rename, overwrite, metadata change or missing filesystem identity.
+    private data class Stamp(val path: String, val attributes: Map<String, Any>)
+    private data class Verified(val stamp: Stamp, val references: Set<SourceDiagram>)
+    @Volatile private var verified: Verified? = null
+
+    private fun stamp(file: File): Stamp? = try {
+        val attributes = java.nio.file.Files.readAttributes(file.toPath(), "unix:dev,ino,size,lastModifiedTime,ctime")
+        if (attributes.size == 5) Stamp(file.canonicalPath, attributes) else null
+    } catch (_: Exception) { null }
+
+    internal fun hasVerifiedIndex(file: File, reference: SourceDiagram): Boolean {
+        val cached = verified ?: return false
+        return cached.stamp == stamp(file) && reference in cached.references
+    }
+
+    @Synchronized
+    private fun approved(file: File, reference: SourceDiagram): Boolean {
+        if (hasVerifiedIndex(file, reference)) return true
+        val opened = DatabaseReader.openFile(file)
+        return opened.contentSha256 == reference.packSha256 && opened.chunks.any { reference in it.diagrams }
     }
 
     /** Resolve saved references only against the same pack bytes and validated metadata. */
     fun image(file: File, reference: SourceDiagram, fullPage: Boolean): ByteArray {
         require(reference.valid() && file.name == reference.packName) { "Invalid diagram reference." }
-        val opened = DatabaseReader.openFile(file)
-        require(opened.contentSha256 == reference.packSha256 && opened.chunks.any { reference.copy(role = "primary") in it.diagrams }) { "The source pack has changed. Import the original pack to view this diagram." }
+        val before = stamp(file)
+        require(approved(file, reference.copy(role = "primary"))) { "The source pack has changed. Import the original pack to view this diagram." }
         val name = if (fullPage) reference.fullPageAsset else reference.asset
         val hash = if (fullPage) reference.fullPageSha256 else reference.assetSha256
         val bytes = ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry(name) ?: error("Missing diagram.")).use {
             DatabaseReader.readEntryWithLimit(it, name, IMAGE_LIMIT)
         } }
         require("sha256:" + sha256(bytes) == hash) { "Source diagram fingerprint mismatch." }; pngDimensions(bytes)
+        require(before == null || before == stamp(file)) { "Pack changed while reading a diagram." }
         return bytes
     }
 }

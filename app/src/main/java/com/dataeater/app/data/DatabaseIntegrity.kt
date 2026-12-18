@@ -7,9 +7,19 @@ import java.security.MessageDigest
 object DatabaseIntegrity {
     fun verify(manifestText: String, entryName: String, bytes: ByteArray) {
         JsonSafety.check(manifestText)
-        val expected = JSONObject(manifestText)
-            .optJSONObject("files")
-            ?.optJSONObject(entryName)
+        verifyHash(JSONObject(manifestText).optJSONObject("files"), entryName, bytes)
+    }
+
+    internal fun verifyMember(files: JSONObject, entryName: String, bytes: ByteArray) {
+        verifyHash(files, entryName, bytes)
+        val size = files.getJSONObject(entryName).opt("bytes")
+        require((size is Int || size is Long) && (size as Number).toLong() == bytes.size.toLong()) {
+            "Incorrect size for $entryName."
+        }
+    }
+
+    private fun verifyHash(files: JSONObject?, entryName: String, bytes: ByteArray) {
+        val expected = files?.optJSONObject(entryName)
             ?.opt("sha256") as? String
         if (expected == null || !Regex("sha256:[0-9a-f]{64}").matches(expected)) {
             throw DatabaseReader.IntegrityException(

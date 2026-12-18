@@ -132,7 +132,7 @@ class LiteRtAiEngine(
                     samplerConfig = SamplerConfig(
                         topK = 20,
                         topP = 0.9,
-                        temperature = if (mode == AnswerMode.PAGE_CHECK || mode == AnswerMode.DATABASE || mode == AnswerMode.ACTION_PLAN || mode == AnswerMode.PDF_NAME || mode == AnswerMode.PDF_UNDERSTANDING || mode == AnswerMode.PDF_TOPIC) 0.1 else 0.4,
+                        temperature = if (mode == AnswerMode.PAGE_INDEX || mode == AnswerMode.PAGE_CHECK || mode == AnswerMode.DATABASE || mode == AnswerMode.ACTION_PLAN || mode == AnswerMode.PDF_NAME || mode == AnswerMode.PDF_UNDERSTANDING || mode == AnswerMode.PDF_TOPIC) 0.1 else 0.4,
                     ),
                 )
             )
@@ -157,7 +157,7 @@ class LiteRtAiEngine(
                     } else prompt,
                     // A cap, so one badly chosen question cannot make the
                     // phone generate text for an hour.
-                    maxOutputToken = if (mode == AnswerMode.PAGE_CHECK) 96 else ModelCatalog.forFile(modelFile.name)?.maxOutputTokens ?: MAX_OUTPUT_TOKENS,
+                    maxOutputToken = if (mode == AnswerMode.PAGE_INDEX || mode == AnswerMode.PAGE_CHECK) 96 else ModelCatalog.forFile(modelFile.name)?.maxOutputTokens ?: MAX_OUTPUT_TOKENS,
                     // New reasoning bundles need a bounded thought budget. Their
                     // declared thought channel is separate from Message.contents;
                     // only the answer is streamed. Existing models keep thinking off.

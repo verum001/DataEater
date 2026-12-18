@@ -12,20 +12,21 @@ import java.io.OutputStream
 import kotlin.math.roundToInt
 
 internal object MobileReviewPdf {
-    fun prepare(workspace: File, title: String, prompt: String, progress: (String) -> Unit): List<File> {
+    fun prepare(workspace: File, title: String, prompt: String, doc: BuilderCore.Document, allPages: Boolean, progress: (String) -> Unit): List<BuilderCore.Page> {
         val source = File(workspace, "review/sources/source-1.pdf")
         ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
             PdfRenderer(descriptor).use { pdf ->
-                require(pdf.pageCount in 1..MobileReview.MAX_PAGES)
-                var remaining = IllustratedPacks.TOTAL_IMAGE_LIMIT
-                return MobileReview.preparePages(workspace, title, { sourcePage ->
+                require(pdf.pageCount == doc.totalPages)
+                val selected = mutableListOf<BuilderCore.Page>()
+                MobileReview.preparePages(workspace, title, { sourcePage ->
+                    selected.add(sourcePage)
                     val n = sourcePage.number
-                    val limit = minOf(IllustratedPacks.IMAGE_LIMIT, remaining / (pdf.pageCount - n + 1))
                     progress("Preparing page image $n of ${pdf.pageCount}")
                     pdf.openPage(n - 1).use { page ->
-                        render(page, limit, sourcePage.text).also { remaining -= it.size }
+                        render(page, IllustratedPacks.IMAGE_LIMIT, sourcePage.text)
                     }
-                }, prompt)
+                }, prompt, allPages = allPages)
+                return selected
             }
         }
     }

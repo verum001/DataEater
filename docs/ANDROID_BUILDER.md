@@ -12,7 +12,7 @@ Open **Settings → Pack settings → Create pack**. Building and encryption run
 
 The progress bar indicates work rather than a percentage. Cancel stops at a safe checkpoint; complex PDF pages may take time before cancellation is acknowledged. Existing files are preserved. Preparation continues while the activity is closed, but does not automatically restart after Android terminates the process.
 
-The builder extracts text into searchable passages. It does not train a model or reconstruct diagrams. Optional offline OCR reads pages with little selectable text. It checks every PDF page and needs no AI model. Quality reports mark recognised pages and confidence; these are review hints. See [OCR limits and accuracy](OCR.md). Reading order and tables can be imperfect even in selectable-text PDFs. Verify values, units, warnings and page references against the originals before sharing a database.
+The builder extracts text into searchable passages. It does not train a model or reconstruct diagrams. In DataEater, optional offline OCR reads pages with little selectable text. It checks every PDF page and needs no AI model. Quality reports mark recognised pages and confidence; these are review hints. See [OCR limits and accuracy](OCR.md). Reading order and tables can be imperfect even in selectable-text PDFs. Verify values, units, warnings and page references against the originals before sharing a database.
 
 Source text is limited to 12 MB per collection and 256 MB per input file. Split larger collections or use the [Linux builder](BUILDER.md). Retained passages preserve PDF page positions, which can differ from printed page labels. Android extraction uses PDFBox and may produce different passage boundaries from the Linux builder.
 
@@ -20,8 +20,9 @@ Source text is limited to 12 MB per collection and 256 MB per input file. Split 
 
 Choose **one** source file. For a scan, select the OCR language first. Tap
 **Check a page with local AI**, enter the PDF page position (starting at 1),
-select Gemma 4 E2B and tap **Check page offline**. For plain text
-without page markers, use page 1. Keep DataEater open. Install Gemma 4 E2B in Model settings before running the check.
+select an installed model and tap **Check page offline**. For plain text
+without page markers, use page 1. Keep DataEater open. Gemma 4 E2B is selected
+initially. Qwen4 35B can take minutes per section and needs extra free memory.
 
 Compare each suggested line with the original. Line numbers refer to the
 extracted text. Pattern checks flag some skipped numbers and unusual digits.
@@ -36,28 +37,42 @@ text and raw replies. This check creates no pack and makes no edits. Correct
 the source separately if necessary, select it again and tap **Create** when
 ready. No optimisation ZIP or network connection is required.
 
+## Improve with local AI
+
+Turn on **Improve with local AI** and choose an installed model. This opens a local text workflow. To review images with another AI instead, switch on **Optimise with LLM**. With both off, **Create** makes a regular text pack.
+
+**Create with local AI** asks one model to pick printed headings and captions from short numbered lists on up to six pages at a time. Only valid choices from the right page can add search terms. Page text, numbers and publisher bookmarks stay as extracted. A model can select a poor heading, overlook a caption or return an unreadable answer. The summary reports skipped choices. Use OCR first for scans. Local indexing cannot inspect drawings or repair OCR.
+
+If you cancel or the phone closes the process, start again with the same files and model. The app extracts again and reuses validated choices while they remain in its private cache. The cache contains numeric choices keyed by source, prompt and model, without raw replies or text.
+
+For a custom GGUF, first load and verify it in **Model settings**. Reopen **Improve with local AI** to choose it for heading selection. Only valid selections from existing page text are indexed. Long jobs can take hours. Try a short document first.
+
+Use **Model settings** for downloads. Supported local indexing models include Gemma 4 E2B, Qwen 2.5 1.5B, Qwen 3 1.7B and Qwen 3 4B. The experimental [LFM2 8B GGUF](../native-moe/README.md) uses automatic cache selection. Check its heading choices on a short sample first. The optional Qwen4 35B file needs a supported ARM64 phone and can take minutes per group. **Use 1.5 GiB expert cache** under Model settings applies at next load when at least 7.5 GiB of RAM is available. Startup checks memory again after file verification. Additional RAM does not guarantee faster generation.
+
 ## Optimise with LLM
 
-**Prepare optimisation ZIP** saves unencrypted original files, extracted text, a quality report and instructions. This applies even when Encrypt is on for a final text pack. Nothing is sent automatically. Share the ZIP only with a service you trust and never include private keys.
+The ZIP contains unencrypted source material, even with Encrypt selected for a final text pack. Nothing is sent automatically. Share only with a service you trust.
 
 ### Searchable page images without desktop software
 
-1. Choose one PDF with up to 64 pages and leave **Encrypt** off. Each page must have readable text. For scans, try **Read scanned PDFs (OCR)**. Very dense pages (more than 32,000 characters or 64 passages) use standard review.
-2. Tap **Prepare optimisation ZIP**. For up to 12 pages you get one ZIP including the PDF. For 13–64 pages, open the folder shown in the result. Each ZIP holds the images and text for up to 12 pages. The phone retains a private copy of the export. Keep the app and its data on this phone until you finish.
-3. Give each ZIP separately to an AI that can inspect images and create ZIP files. Ask it to follow `LLM_PROMPT.txt` and return a ZIP containing only `reply.json`. It fills in a supplied template with section headings, page and diagram descriptions, search terms and uncertainties.
-4. On the same phone, turn on **Optimise with LLM**, tap **Choose optimised ZIP** and pick one reply at a time in any order. DataEater remembers accepted parts and lists the missing numbers even after reopening. Continue becomes available after all parts pass the checks. Check any AI notes, then tap **Continue after optimisation**.
+1. Choose one readable PDF within the size limits above. Leave **Encrypt** off. Use OCR for scans.
+2. Tap **Prepare optimisation ZIP**. Keep the app and its data on this phone until you finish.
+3. Send this one ZIP to an AI that can inspect the images and write a ZIP. Ask it to follow `LLM_PROMPT.txt` and return a single ZIP containing only `reply.json`.
+4. Tap **Choose optimised ZIP** on the same phone, review any warnings and tap **Continue after optimisation**.
 
-Android keeps the original extracted passages and attaches a full-page image to each page. Search can find the page by its description. This mode does not correct OCR or crop individual diagrams. Verify important claims against the PDF. An inspected flag is the AI's statement and cannot prove that the description is correct. The app checks page ownership and file integrity. A missing workspace requires a new export.
+DataEater keeps extracted text searchable. It includes every likely drawing, caption or key and its adjacent readable sheets. If it finds no clues or at most 12 eligible pages, it includes all eligible images. For unlabelled drawings, turn on **Include all eligible page images**. Check free space for the retained images, temporary ZIP and saved copy. Large illustrated packs may require version 0.2.0.5 or later on the reading device. Dense pages over 32,000 characters or 64 passages are excluded from image selection. For PDFs over 12 pages, the outgoing ZIP contains selected images and their text. Shorter illustrated requests include the full PDF. An external AI may have lower file or context limits.
+
+Original image and passage identifiers are checked on import. The phone cannot verify the accuracy of generated descriptions. Older numbered replies can still be imported against their original workspaces.
 
 ### Component drawings and keys
 
-**Optimise with LLM** can pair a drawing with the page listing its parts, even across separate ZIPs. The AI marks visible labels and copies legend lines. DataEater also looks for figure captions and keys in the extracted text. The import summary reports how many component labels matched. Open the full page to check the part number, model and drawing.
+**Optimise with LLM** can pair a drawing with the page listing its parts. The AI marks visible labels and copies legend lines. DataEater also looks for figure captions and keys in the extracted text. The import summary reports how many component labels matched. Open the full page to check the part number, model and drawing.
 
-When a component search finds the key first, chat can show the linked drawing first and include both original passages if they fit. A reused figure number or unclear label can prevent a match. Scans, merged columns, missing labels and unusual caption styles can still cause omissions. The existing limit of 64 readable PDF pages applies. Existing packs remain as built.
+When a component search finds the key first, chat can show the linked drawing first and include both original passages if they fit. A reused figure number or unclear label can prevent a match. Scans, merged columns, missing labels and unusual caption styles can still cause omissions. Existing packs remain as built.
 
 ### Standard review
 
-Other selections use the existing text workflow. This includes multiple files, encrypted text packs, larger PDFs and PDFs with omitted pages. For standard review the AI edits `reviewed/` and returns the complete archive. Use the same picker and **Continue after optimisation**. The app reuses the reviewed text without repeating OCR. Older [illustrated preparations](ILLUSTRATED_PACKS.md) made with desktop Builder also remain supported.
+Other selections use the existing text workflow. This includes multiple files, encrypted text packs, and PDFs without eligible image pages. For standard review the AI edits `reviewed/` and returns the complete archive. Use the same picker and **Continue after optimisation**. The app reuses the reviewed text without repeating OCR. Older [illustrated preparations](ILLUSTRATED_PACKS.md) made with desktop Builder also remain supported.
 
 For text returns, Android checks original-file fingerprints, text fingerprints and page markers before building. These checks do not establish factual accuracy. Finish all batches before importing the returned ZIP.
 

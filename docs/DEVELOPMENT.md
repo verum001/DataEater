@@ -2,6 +2,8 @@
 
 ## Requirements
 
+The signed ARM64 APK includes an experimental CPU runtime. To include it in a source build, [build the GGUF engine](../native-moe/README.md#runtime-and-build) before running Gradle. Without that step, the standard LiteRT-LM engine is available.
+
 Use the versions declared in `gradle/libs.versions.toml` and the Gradle wrapper.
 The current build uses Gradle 9.6.0, Android Gradle Plugin 9.4.1, Kotlin 2.4.20,
 LiteRT-LM 0.17.1 and Android API 37. The daemon toolchain is JDK 25. Install

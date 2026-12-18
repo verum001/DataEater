@@ -1,6 +1,6 @@
 # Download packs
 
-Open **Settings → Pack settings → Download pack**. File sorter is included for local installation; Browse online catalogue lists published `.dataeater` packs from [DataEater-Packs](https://github.com/verum001/DataEater-Packs).
+Open **Settings → Pack settings → Download packs** to see published `.dataeater` packs from [DataEater-Packs](https://github.com/verum001/DataEater-Packs).
 
 `catalog.json` records releases, exact byte sizes and SHA-256 digests. The newest non-draft/non-prerelease version per filename is offered. Descriptions expand on demand. Downloading requires internet and storage access; installed packs work locally.
 

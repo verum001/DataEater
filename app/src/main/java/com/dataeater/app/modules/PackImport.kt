@@ -11,8 +11,17 @@ internal object PackImport {
         require(directory.isDirectory || directory.mkdirs())
         val temporary=File.createTempFile("pack-import-",".tmp",directory)
         try {
-            temporary.outputStream().use{out->val buffer=ByteArray(65536);var total=0L
-                while(true){val n=input.read(buffer);if(n<0)break;require(n>0);total+=n;require(total<=DatabaseLimits.MAX_PACKAGE_BYTES){"Pack exceeds128MB."};out.write(buffer,0,n)}
+            val budget = minOf(IllustratedPacks.ARCHIVE_LIMIT, directory.usableSpace - 16L * 1024 * 1024)
+            temporary.outputStream().use { out ->
+                val buffer = ByteArray(65536)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    require(n > 0 && total <= budget) { "Insufficient free space or invalid archive size." }
+                    out.write(buffer, 0, n)
+                }
             }
             // Legacy JSON and declarative ZIPs use the bounded immutable store.
             if(PackContainers.isAction(temporary) || temporary.inputStream().use{it.read()}!=0x50)return temporary.inputStream().use(store::install)

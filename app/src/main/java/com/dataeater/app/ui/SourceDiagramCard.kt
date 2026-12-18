@@ -36,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private val diagramIO = Dispatchers.IO.limitedParallelism(if (Runtime.getRuntime().maxMemory() >= 384L * 1024 * 1024) 2 else 1)
+
 private sealed interface DiagramImage {
     data object Loading : DiagramImage
     data object Unavailable : DiagramImage
@@ -46,7 +48,7 @@ private sealed interface DiagramImage {
 private fun diagramImage(reference: SourceDiagram, fullPage: Boolean, large: Boolean): State<DiagramImage> =
     produceState<DiagramImage>(DiagramImage.Loading, reference, fullPage, large) {
         value = DiagramImage.Loading
-        value = withContext(Dispatchers.IO) {
+        value = withContext(diagramIO) {
             try {
                 require(reference.valid())
                 val bytes = IllustratedPacks.image(File(DatabaseFiles.folder(), reference.packName), reference, fullPage)
@@ -133,7 +135,7 @@ private fun SourceDiagramViewer(reference: SourceDiagram, close: () -> Unit) {
                             LaunchedEffect(reference, bitmap) {
                                 val bytes = state.detail ?: return@LaunchedEffect
                                 try {
-                                    withContext(Dispatchers.IO) {
+                                    withContext(diagramIO) {
                                         @Suppress("DEPRECATION")
                                         val decoder = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false)
                                         try {

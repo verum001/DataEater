@@ -98,7 +98,7 @@ object BuilderCore {
         }
         flush(); return output
     }
-    fun writeDatabase(documents: List<Document>, options: Options, output: File): String {
+    fun writeDatabase(documents: List<Document>, options: Options, output: File, titles: Map<Pair<Int, Int>, String> = emptyMap()): String {
         require(options.name.isNotBlank()) { "Enter a database name." }
         require(documents.sumOf { it.pages.sumOf { p -> p.text.toByteArray().size.toLong() } } <= MAX_TEXT_BYTES) { "This collection is too large to build on a phone. Split it into smaller databases." }
         val sources = JSONArray(); val text = StringBuilder(); var count = 0; var hierarchyBytes = 0L
@@ -115,7 +115,14 @@ object BuilderCore {
                 count++
                 val chunk = JSONObject().put("id", "c%03d".format(count)).put("source_id", sid).put("section", passage.section)
                     .put("page", passage.page).put("lang", options.language).put("text", passage.text).put("search_context", passage.context)
-                text.append(chunk).append('\n');structureChunks.put(chunk)
+                // AI choices affect search only. Never label them as publisher bookmarks.
+                val title = titles[index to passage.page]
+                val extra = title?.takeUnless { it in passage.context || it == passage.section }
+                val context = listOfNotNull(passage.context.takeIf { it.isNotBlank() }, extra).joinToString(" > ")
+                if (extra != null && context.length <= 2000) chunk.put("search_context", context)
+                text.append(chunk).append('\n')
+                chunk.put("search_context", passage.context)
+                structureChunks.put(chunk)
                 require(text.length <= DatabaseLimits.MAX_ENTRY_BYTES / 2) { "Database text is too large. Build a smaller collection." }
             }
             try {

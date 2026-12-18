@@ -7,12 +7,12 @@ import org.json.JSONObject
 
 /** Optional page index, bound to existing source passages and figures rather than new answer facts. */
 internal object IllustratedPages {
-    const val BYTE_LIMIT = 1024L * 1024
+    const val BYTE_LIMIT = IllustratedPacks.INDEX_LIMIT
     fun read(text: String, chunks: List<Chunk>, sourceHashes: Map<String, String>, sourcePages: Map<String, Int>,
              diagrams: List<SourceDiagram>): Map<String, SourcePage> {
-        JsonSafety.check(text)
+        JsonSafety.check(text, JsonSafety.ILLUSTRATED_STRUCTURE)
         val index = JSONObject(text); require(index.opt("version") == 1) { "Unsupported page index." }
-        val pages = index.getJSONArray("pages"); require(pages.length() in 1..4096) { "Invalid page index size." }
+        val pages = index.getJSONArray("pages"); require(pages.length() in 1..DatabaseLimits.MAX_PASSAGES) { "Invalid page index size." }
         require(diagrams.all { it.description.isNotBlank() }) { "Indexed illustrated pages need a description for every figure." }
         val passages = chunks.associateBy { it.id }; val figures = diagrams.associateBy { it.figureId }
         val seenPages = mutableSetOf<Pair<String, Int>>(); val linked = mutableMapOf<String, SourcePage>()
@@ -34,7 +34,7 @@ internal object IllustratedPages {
                 val chunk = passages[id] ?: error("Unknown page passage.")
                 require(chunk.sourceId == source && chunk.page == page && linked.put(id, metadata) == null) { "Page/passage mismatch or duplicate." }
             }
-            val figureIds = p.getJSONArray("figure_ids"); require(figureIds.length() <= IllustratedPacks.MAX_FIGURES)
+            val figureIds = p.getJSONArray("figure_ids"); require(figureIds.length() <= DatabaseLimits.MAX_ENTRIES)
             for (n in 0 until figureIds.length()) {
                 val id = figureIds.opt(n) as? String ?: error("Invalid page figure identifier.")
                 val figure = figures[id] ?: error("Unknown page figure.")

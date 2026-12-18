@@ -28,7 +28,7 @@ class MobileReviewTest {
         return ByteArrayOutputStream().apply { ImageIO.write(image, "png", this) }.toByteArray()
     }
 
-    private fun export(doc: BuilderCore.Document = this.doc): File {
+    private fun export(doc: BuilderCore.Document = this.doc, render: (Int) -> ByteArray = ::png): File {
         val workspace = temp.newFolder(UUID.randomUUID().toString())
         val review = File(workspace, "review")
         BuilderReview.export(listOf(doc), review, 30000, "Read template.json")
@@ -38,7 +38,7 @@ class MobileReviewTest {
         manifest.writeText(json.toString())
         File(review, "sources").mkdir()
         File(review, "sources/source-1.pdf").writeBytes(source)
-        MobileReview.prepare(workspace, "My boxes", ::png, "Inspect all pages.")
+        MobileReview.prepare(workspace, "My boxes", render, "Inspect all pages.")
         return workspace
     }
 
@@ -50,6 +50,68 @@ class MobileReviewTest {
             .put("search_terms", JSONArray(listOf(if (i == 0) "sapphire" else "crimson")))
             .put("uncertainty", if (i == 0) "" else "Unclear legend")
         return result
+    }
+
+    @Test fun oneReplyKeepsFiveHundredPagesAndSparseImageNumbers() {
+        val manual = doc.copy(totalPages = 500, pages = (1..500).map {
+            BuilderCore.Page(it, if (it == 497) "Wiring diagram of sample device" else "Ordinary notes for unit $it.")
+        })
+        val workspace = export(manual)
+        val selected = ManualSheets.choose(manual)
+        assertEquals(listOf(496, 497, 498), selected.map { it.number })
+        assertEquals(500, ManualSheets.choose(manual, allPages = true).size)
+        assertTrue(selected.any { it.number == 497 })
+        val request = File(workspace, "single.zip")
+        ManualSheets.zip(File(workspace, "review"), request, selected)
+        val reply = ZipFile(request).use { zip ->
+            assertEquals(selected.size + 3, zip.size())
+            assertNull(zip.getEntry("sources/source-1.pdf"))
+            assertNotNull(zip.getEntry("media/page-497.png"))
+            complete(zip.getInputStream(zip.getEntry("template.json")).bufferedReader().use { it.readText() })
+        }
+        val prep = File(workspace, "prepared.zip")
+        val bad = JSONObject(reply.toString())
+        bad.getJSONArray("pages").getJSONObject(0).put("page", 497)
+        assertThrows(IllegalArgumentException::class.java) { MobileReview.assemble(bad, temp.root, prep) }
+        MobileReview.assemble(reply, temp.root, prep)
+        val pack = File(workspace, "manual.dataeater")
+        IllustratedPreparation.build(prep, pack)
+        val db = DatabaseReader.openFile(pack)
+        assertEquals(manual.pages.map { it.text }, db.chunks.map { it.text })
+        assertEquals(selected.map { it.number }, db.chunks.filter { it.diagrams.isNotEmpty() }.map { it.page })
+        assertArrayEquals(png(497), IllustratedPacks.image(pack, db.chunks.single { it.page == 497 }.diagrams.single(), true))
+    }
+
+    @Test fun largeManualStreamsMoreThanTheOldEntireArchiveBudget() {
+        val manual = doc.copy(totalPages = 3000, pages = (1..3000).map {
+            BuilderCore.Page(it, if (it in 1001..1800) "Circuit diagram sheet $it" else "Ordinary notes for unit $it.")
+        })
+        val image = BufferedImage(250, 250, BufferedImage.TYPE_INT_RGB)
+        val random = java.util.Random(27)
+        for (x in 0 until 250) for (y in 0 until 250) image.setRGB(x, y, random.nextInt())
+        val bytes = ByteArrayOutputStream().apply { ImageIO.write(image, "png", this) }.toByteArray()
+        val workspace = export(manual) { bytes }
+        val selected = ManualSheets.choose(manual)
+        assertEquals((1000..1801).toList(), selected.map { it.number })
+        val reply = complete(File(workspace, "review/template.json").readText())
+        val returned = File(workspace, "answer.zip")
+        BuilderCore.writeZip(returned, mapOf("reply.json" to reply.toString(2).toByteArray()))
+        val prep = File(workspace, "prepare.zip")
+        val outcome = MobileReview.assemble(MobileReview.readReply(returned)!!, temp.root, prep)
+        assertEquals(selected.size, outcome.count)
+        val pack = File(workspace, "manual.dataeater")
+        IllustratedPreparation.build(prep, pack)
+        assertTrue(pack.length() > 128L * 1024 * 1024)
+        println("streamed pages=3000 bytes=${pack.length()} heap=${Runtime.getRuntime().maxMemory()}")
+        val db = DatabaseReader.openFile(pack)
+        assertEquals(3000, db.chunks.size)
+        assertEquals(802, db.chunks.count { it.diagrams.isNotEmpty() })
+        assertEquals(2, DatabaseReader.readManifestOnly(pack).formatVersion)
+        val ref = db.chunks.single { it.page == 1800 }.diagrams.single()
+        assertArrayEquals(bytes, IllustratedPacks.image(pack, ref, false))
+        assertThrows(IllegalArgumentException::class.java) {
+            IllustratedPacks.image(pack, ref.copy(caption = "forged"), false)
+        }
     }
 
     @Test fun smallReplyRebuildsFromDiskAndFindsOriginalImageByDescriptionOnly() {
@@ -112,7 +174,7 @@ class MobileReviewTest {
     @Test fun refusesUntrustedZipMembersDuplicateKeysOversizeAndOutgoingZip() {
         val archive = temp.newFile("input.zip")
         for (files in listOf(mapOf("reply.json" to "{}","media/image.png" to "data"),
-            mapOf("reply.json" to "{\"job\":1,\"job\":2}"), mapOf("reply.json" to " ".repeat(262145)),
+            mapOf("reply.json" to "{\"job\":1,\"job\":2}"), mapOf("reply.json" to " ".repeat(MobileReview.MAX_REPLY.toInt() + 1)),
             mapOf("template.json" to "{}"))) {
             BuilderCore.writeZip(archive, files.mapValues { it.value.toByteArray() })
             assertThrows(Exception::class.java) { MobileReview.readReply(archive) }
@@ -134,7 +196,7 @@ class MobileReviewTest {
         fun manual(n: Int) = doc.copy(totalPages = n, pages = (1..n).map {
             BuilderCore.Page(it, "Room #$it contains a blue carton.")
         })
-        assertFalse(MobileReview.eligible(listOf(manual(65)), false))
+        assertTrue(MobileReview.eligible(listOf(manual(65)), false))
         assertTrue(File(export(manual(12)), "review/template.json").isFile)
         for (total in listOf(13, 31, 64)) {
             val workspace = export(manual(total))

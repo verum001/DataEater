@@ -1,5 +1,9 @@
 package com.dataeater.app.builder
 
+import com.dataeater.app.ai.Gguf
+import com.dataeater.app.ai.LocalEngineFactory
+import com.dataeater.app.ai.ModelFiles
+
 import android.app.Application
 import android.net.Uri
 import com.dataeater.app.ocr.OcrLanguage
@@ -19,7 +23,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-class BuilderViewModel(application: Application) : AndroidViewModel(application) {
+class BuilderViewModel internal constructor(application: Application, private val outputFolder: () -> File) : AndroidViewModel(application) {
+    constructor(application: Application) : this(application, DatabaseFiles::folder)
+
     enum class Task(val title: String, val description: String, val action: String) {
         BUILD("Build database", "Choose documents and save one database for your questions.", "Build database"),
         REVIEW("Prepare text review", "Extract editable text and an LLM prompt. Nothing is sent online.", "Prepare review"),
@@ -146,21 +152,22 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         state = state.beginImport()
         submit("Checking optimised ZIP…") { temp, output ->
             val archive = File(temp, "review.zip")
-            files.copy(uri, archive, 512L * 1024 * 1024)
+            files.copy(uri, archive, com.dataeater.app.data.IllustratedPacks.ARCHIVE_LIMIT)
             val reply = MobileReview.readReply(archive)
             if (reply != null || BuilderReview.isIllustrated(archive)) {
-                val saved = File(output, "illustrated-return.zip")
+                val saved = if (reply == null) archive else File(temp, "illustrated-return.zip")
                 val outcome = if (reply != null) {
                     progress("Matching descriptions to the original pages…")
                     MobileReview.assemble(reply, folder, saved)
                 } else {
-                    archive.copyTo(saved)
                     null
                 }
                 if (outcome?.waiting != null) return@submit Result("Reply checked. Choose another reply ZIP to continue.")
                 val issues = outcome?.notes.orEmpty()
-                val checked = File(temp, "checked-illustrated.dataeater")
-                IllustratedPreparation.build(saved, checked)
+                val checked = File(output, "checked-illustrated.dataeater")
+                val report = IllustratedPreparation.build(saved, checked)
+                File(output, "checked.sha256").writeText(BuilderReview.fingerprint(checked))
+                File(output, "checked-report.txt").writeText(report)
                 val title = com.dataeater.app.data.DatabaseReader.readManifestOnly(checked).name
                 val links = outcome?.components?.takeIf { it > 0 }?.let { " Component labels matched to diagrams: $it." }.orEmpty()
                 val summary = if (outcome != null) "Matched ${outcome.count} pages on this phone. Original text preserved." else "Illustrated ZIP checked."
@@ -195,7 +202,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         submit("${snapshot.task.action}…") { temp, output ->
             fun databaseFile(): File {
                 val input = snapshot.database ?: error("Choose a database.")
-                return File(temp, "input.dataeater").also { files.copy(input.uri, it, 64L * 1024 * 1024) }
+                return File(temp, "input.dataeater").also { files.copy(input.uri, it, if (snapshot.task == Task.INSPECT) com.dataeater.app.data.IllustratedPacks.ARCHIVE_LIMIT else 64L * 1024 * 1024) }
             }
             fun signingRecord(): Pair<PublisherVault.Item, JSONObject> {
                 val item = snapshot.keys.firstOrNull { it.id == snapshot.signingId && it.kind == "signing" } ?: error("Create or choose a signing key.")
@@ -370,7 +377,7 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun createSimple(encrypted: Boolean, optimise: Boolean, reviewed: Boolean = false) {
+    internal fun createSimple(encrypted: Boolean, optimise: Boolean, reviewed: Boolean = false, local: LocalPageCheck.Model? = null, allPages: Boolean = false, custom: String? = null) {
         val snapshot = state
         if (!state.busy) state = state.copy(result = null, imported = snapshot.imported.takeIf { reviewed })
         submit(if (optimise && !reviewed) "Preparing optimisation ZIP…" else "Creating database…") { temp, output ->
@@ -378,17 +385,18 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                 "Choose a checked optimisation ZIP first."
             }
             if (!reviewed || !snapshot.illustratedReturn) require(options(snapshot).name.isNotBlank()) { "Enter a database name." }
-            val directory = DatabaseFiles.folder()
+            val directory = outputFolder()
             require((directory.isDirectory || directory.mkdirs()) && directory.canWrite()) { "Grant DataEater folder access in Settings first." }
             if (reviewed && snapshot.illustratedReturn) {
                 require(!encrypted) { "Illustrated encryption is not supported. Turn off Encrypt to save this illustrated pack; no media or keys were changed." }
                 val id = snapshot.reviewId ?: error("Choose the returned AI ZIP first.")
                 require(Regex("[a-f0-9-]{36}").matches(id)) { "Invalid workspace." }
-                val artifact = File(output, "illustrated.dataeater")
-                val report = IllustratedPreparation.build(File(folder, "$id/illustrated-return.zip"), artifact)
+                val artifact = File(folder, "$id/checked-illustrated.dataeater")
+                val expected = File(folder, "$id/checked.sha256").readText()
+                val report = File(folder, "$id/checked-report.txt").readText()
                 val title = com.dataeater.app.data.DatabaseReader.readManifestOnly(artifact).name
                 val target = unusedVisible(directory, BuilderCore.id(title) + ".dataeater")
-                check(); saveVisible(artifact, directory, target)
+                check(); saveVisible(artifact, directory, target, expected)
                 return@submit Result("Saved ${target.name} in /sdcard/DataEater.\n$report", target)
             }
             val docs = if (reviewed) {
@@ -425,36 +433,43 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
                 val title = options(snapshot).name
                 val mobile = MobileReview.eligible(docs, encrypted)
                 File(output, "review-name.txt").writeText(title)
-                if (mobile) {
+                val selected = if (mobile) {
                     val promptText = context.assets.open("builder/MOBILE_REVIEW.txt").bufferedReader().use { it.readText() }
-                    val parts = MobileReviewPdf.prepare(output, title, promptText, ::progress)
-                    if (parts.isNotEmpty()) {
-                        val target = saveParts(parts, directory, BuilderCore.id(title).take(100) + "-optimisation-" + output.name.take(8))
-                        main.post { state = state.copy(reviewId = output.name) }
-                        return@submit Result("Saved ${parts.size} ZIPs in DataEater/${target.name}. Send each separately to an AI that can inspect images and follow LLM_PROMPT.txt. Choose each reply ZIP here in any order. Keep DataEater and its app data until you finish.",
-                            review = Review(output.name, title), quality = File(review, "quality_report.json"), parts = parts.map { File(target, it.name) })
-                    }
                     File(review, "LLM_PROMPT.txt").writeText(promptText)
                     File(review, "README.md").writeText("Follow LLM_PROMPT.txt for this illustrated review. Return only reply.json in a ZIP. Keep the original Android app data to finish on the same phone.")
+                    MobileReviewPdf.prepare(output, title, promptText, docs.single(), allPages, ::progress)
                 } else {
                     File(review, "AI_PACK_GUIDE.md").writeBytes(context.assets.open("builder/AI_PACK_GUIDE.md").use { it.readBytes() })
+                    emptyList()
                 }
-                val zip = File(output, BuilderCore.id(title) + "-optimisation.zip")
-                BuilderReview.zip(review, zip)
+                val zip = File(if (mobile) temp else output, BuilderCore.id(title) + "-optimisation.zip")
+                if (mobile && docs.single().totalPages > MobileBatches.SIZE) ManualSheets.zip(review, zip, selected)
+                else BuilderReview.zip(review, zip)
                 val saved = saveVisible(zip, directory)
                 main.post { state = state.copy(reviewId = output.name) }
                 val instructions = if (mobile) {
-                    "Includes page images. Ask an AI that can inspect images and create ZIPs to follow LLM_PROMPT.txt. Choose its reply ZIP on this phone. Keep DataEater and its app data until you finish."
+                    "Included ${selected.size} images. The phone keeps ${docs.single().pages.size} readable pages of ${docs.single().totalPages} for search. Ask an AI that can inspect images and create ZIPs to follow LLM_PROMPT.txt. Choose its reply ZIP on this phone. Keep DataEater and its app data until you finish."
                 } else {
-                    "Standard text review. For phone-only illustrations, use one PDF with up to 64 readable pages and turn off Encrypt. Larger illustrated jobs still require desktop Builder."
+                    "Standard text review. For illustrations, use one readable PDF and turn off Encrypt. Try OCR for scans."
                 }
-                Result("Saved ${saved.name} with unencrypted originals. $instructions", saved,
+                Result("Saved ${saved.name} with unencrypted source material. $instructions", saved,
                     Review(output.name, title), quality = File(review, "quality_report.json"))
             } else {
                 val options = options(snapshot)
                 val plain = File(temp, "plain.dataeater")
                 val pages = PageSummary.from(docs)
-                val report = BuilderCore.writeDatabase(docs, options, plain)
+                val index = if (custom != null && !reviewed) kotlinx.coroutines.runBlocking {
+                    val file = requireNotNull(ModelFiles.existingModel(custom)) { "GGUF model missing." }
+                    require(Gguf.custom(file))
+                    val pin = requireNotNull(Gguf.trusted(context, file)) { "Load and verify this GGUF in Model settings first." }
+                    LocalIndex.run(docs, "$custom:$pin", File(context.cacheDir, "local-index-v1"),
+                        { LocalEngineFactory.create(context, file, false) }, ::check, ::progress)
+                } else if (local != null && !reviewed) kotlinx.coroutines.runBlocking {
+                    LocalIndex.run(docs, local.filename, File(context.cacheDir, "local-index-v1"),
+                        { LocalPageCheck.engine(context, local) }, ::check, ::progress)
+                } else null
+                val report = BuilderCore.writeDatabase(docs, options, plain, index?.titles.orEmpty()) +
+                    (index?.let { "\n${custom ?: local?.label} · ${it.titles.size} page headings indexed from ${it.attempted} candidate pages. ${it.rejected} unclear replies skipped. Source text unchanged." } ?: "")
                 val name = BuilderCore.id(options.name) + (if (encrypted) "-priv" else "") + ".dataeater"
                 val target = unusedVisible(directory, name)
                 val artifact = File(output, target.name)
@@ -490,30 +505,19 @@ class BuilderViewModel(application: Application) : AndroidViewModel(application)
         while (target.exists()) target = File(directory, name.substringBeforeLast('.') + "-${number++}." + name.substringAfterLast('.'))
         return target
     }
-    private fun saveParts(parts: List<File>, directory: File, name: String): File {
-        val stage = File(directory, ".parts-${java.util.UUID.randomUUID()}")
-        require(stage.mkdir())
-        val target = File(directory, name)
-        try {
-            for ((i, part) in parts.withIndex()) {
-                progress("Saving ZIP ${i + 1} of ${parts.size}")
-                saveVisible(part, stage)
-            }
-            check()
-            require(!target.exists()) { "Choose a new optimisation folder." }
-            Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            return target
-        } finally { if (stage.exists()) stage.deleteRecursively() }
-    }
-
-    private fun saveVisible(file: File, directory: File, target: File = unusedVisible(directory, file.name)): File {
+    private fun saveVisible(file: File, directory: File, target: File = unusedVisible(directory, file.name), expected: String? = null): File {
+        MediaArchive.checkSpace(directory, file.length())
+        val digest = expected?.let { java.security.MessageDigest.getInstance("SHA-256") }
         val stage = File.createTempFile(".builder-", ".tmp", directory)
         try {
             file.inputStream().use { input -> java.io.FileOutputStream(stage).use { output ->
                 val buffer = ByteArray(65536)
-                while (true) { check(); val count = input.read(buffer); if (count < 0) break; output.write(buffer, 0, count) }
+                while (true) { check(); val count = input.read(buffer); if (count < 0) break; digest?.update(buffer, 0, count); output.write(buffer, 0, count) }
                 output.fd.sync()
             } }
+            if (digest != null) require(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == expected) {
+                "Reviewed pack changed. Import the reply again."
+            }
             check(); require(!target.exists()) { "The destination already exists. Retry to create a new copy." }
             Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             return target

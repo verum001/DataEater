@@ -35,7 +35,15 @@ fun ModulesScreen(databases: List<DatabaseFiles.DatabaseFile>, refreshKey: Int =
     var external by remember{mutableStateOf<List<Modules.Definition>>(emptyList())}
     var enabledRevision by remember{mutableStateOf(0)}
     var status by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)}
-    var catalogue by remember{mutableStateOf(false)};var removing by remember{mutableStateOf<Modules.Definition?>(null)}
+    val bundled by produceState<List<Pair<String, Modules.Definition>>>(emptyList(), context) {
+        value = withContext(Dispatchers.IO) {
+            context.assets.list("packs").orEmpty().filter{it.endsWith(".dataeater")}.mapNotNull{file->runCatching{context.assets.open("packs/$file").use{storeInput->
+                val temp=java.io.File.createTempFile("pack-catalogue-",".tmp",context.cacheDir)
+                try{temp.outputStream().use{storeInput.copyTo(it)};file to PackContainers.read(temp)}finally{temp.delete()}
+            }}.getOrNull()}
+        }
+    }
+    var removing by remember{mutableStateOf<Modules.Definition?>(null)}
     val scope=rememberCoroutineScope()
     LaunchedEffect(refreshKey,databases) {
         installed=withContext(Dispatchers.IO){store.all()}
@@ -60,17 +68,6 @@ fun ModulesScreen(databases: List<DatabaseFiles.DatabaseFile>, refreshKey: Int =
         }
     }
     BackHandler(enabled=!busy){onBack()}
-    if(catalogue)AlertDialog(onDismissRequest={catalogue=false},title={Text("Download pack")},text={
-        Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            // The catalogue is data, not a compiled list of named packs.
-            val bundled=remember{context.assets.list("packs").orEmpty().filter{it.endsWith(".dataeater")}.mapNotNull{file->runCatching{context.assets.open("packs/$file").use{storeInput->
-                val temp=java.io.File.createTempFile("pack-catalogue-",".tmp",context.cacheDir)
-                try{temp.outputStream().use{storeInput.copyTo(it)};file to PackContainers.read(temp)}finally{temp.delete()}
-            }}.getOrNull()}}
-            bundled.forEach{(file,definition)->DataEaterButton(onClick={catalogue=false;install(file){context.assets.open("packs/$file")}}){Text(definition.displayName)}}
-            DataEaterButton(onClick={catalogue=false;onDownload()}){Text("Browse online catalogue")}
-        }
-    },confirmButton={DataEaterButton(onClick={catalogue=false}){Text("Close")}})
     removing?.let{definition->AlertDialog(onDismissRequest={removing=null},title={Text("Remove ${definition.displayName}?")},
         text={Text("Remove this installed pack. Chats, private keys and original import sources are kept.")},
         confirmButton={DataEaterButton(onClick={
@@ -111,7 +108,11 @@ fun ModulesScreen(databases: List<DatabaseFiles.DatabaseFile>, refreshKey: Int =
                     if(definitions.isEmpty())Text("No packs installed.")
                 }
             }
-            DataEaterButton(onClick={catalogue=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Download pack")}
+            DataEaterButton(onClick=onDownload,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Download packs")}
+            bundled.filter { (_, pack) -> definitions.none { it.fingerprint == pack.fingerprint } }.forEach { (file, pack) ->
+                DataEaterButton(onClick = { install(file) { context.assets.open("packs/$file") } },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Install ${pack.displayName} offline") }
+            }
             DataEaterButton(onClick={picker.launch(arrayOf("*/*"))},enabled=!busy && hasStorageAccess,modifier=Modifier.fillMaxWidth()){Text("Import pack")}
             if(databases.isNotEmpty())DataEaterButton(onClick=onSearchSeveral,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Search in several packs")}
             DataEaterButton(onClick=onCreate,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Create pack")}

@@ -103,10 +103,10 @@ class BenchmarkManager private constructor(private val context: Context) {
                         val file = models.first { it.file.name == name }.file
                         require(file.isFile) { "Model file is missing." }
                         val info = DeviceMemory.read(context)
-                        require(DeviceMemory.verdict((file.length() / 1048576).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), info) != DeviceMemory.Verdict.TOO_LARGE) { "Not enough free memory for this model. Close other apps or use a smaller model." }
-                        LiteRtAiEngine(file, context.cacheDir, preferGpu)
+                        require(StreamedMoeAiEngine.isModel(file) || DeviceMemory.verdict((file.length() / 1048576).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), info) != DeviceMemory.Verdict.TOO_LARGE) { "Not enough free memory for this model. Close other apps or use a smaller model." }
+                        LocalEngineFactory.create(context, file, preferGpu)
                     }, budgetFor = { ModelCatalog.forFile(it)?.inputChars ?: 6000 },
-                    backend = { (it as? LiteRtAiEngine)?.backendInUse ?: "Unknown" }, clockMs = SystemClock::elapsedRealtime, time = ::now,
+                    backend = { it.backendLabel() }, clockMs = SystemClock::elapsedRealtime, time = ::now,
                 )
                 runner.execute(run, rag, checkpoint = { value, status ->
                     mutable.update { it.copy(run = value.rated(ratings), message = status) }; save()

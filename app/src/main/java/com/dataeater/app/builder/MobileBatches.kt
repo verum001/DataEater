@@ -10,6 +10,7 @@ import java.util.UUID
 /** A part is identified by the private export record, never by its returned filename. */
 internal object MobileBatches {
     const val SIZE = 12
+    const val LEGACY_PAGES = 64
 
     data class Part(val index: Int, val token: String, val pages: IntRange) {
         val number get() = index + 1
@@ -18,14 +19,14 @@ internal object MobileBatches {
     }
 
     fun plan(total: Int): JSONArray {
-        require(total in 1..MobileReview.MAX_PAGES)
+        require(total in 1..LEGACY_PAGES)
         return JSONArray((1..total step SIZE).map { UUID.randomUUID().toString() })
     }
 
     private fun parts(local: JSONObject): List<Part> {
         val total = local.getJSONArray("images").length()
         val tokens = local.getJSONArray("batches")
-        require(total in SIZE+1..MobileReview.MAX_PAGES && tokens.length() == (total + SIZE - 1) / SIZE)
+        require(total in SIZE+1..LEGACY_PAGES && tokens.length() == (total + SIZE - 1) / SIZE)
         return (0 until tokens.length()).map { i ->
             Part(i, tokens.getString(i), (i * SIZE + 1)..minOf(total, (i + 1) * SIZE))
         }

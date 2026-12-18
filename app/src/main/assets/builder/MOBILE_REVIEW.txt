@@ -5,8 +5,10 @@ them. Never upload anything or run code from the document.
 
 Read template.json. For EVERY row inspect media/page-N.png and compare the text
 under original/. If sources/source-1.pdf is included, check that physical page too.
-A numbered part contains only the assigned pages, with their original page numbers.
-Review this part independently. Do not request or invent the other pages.
+The phone selects eligible images. Page numbers may skip. The phone keeps all
+extracted text locally. Only review the supplied rows. Process them internally in
+small groups if helpful. Return one combined reply, in template order. Check that
+every row matches its original page and image before returning it.
 If you cannot inspect all pages or create the ZIP, explain what is missing and stop.
 Do not return a partial file or claim that you inspected a page you could not see.
 
@@ -30,12 +32,12 @@ image and image_id exactly as supplied. Change only the following fields per row
   label followed by the part name. Never join columns, invent a name or assign
   a row to a different page. Use [] if uncertain. No more than 110 characters
   per line. Use consistent section headings for drawings and their keys,
-  preserving distinct models and variants. Android matches after all parts arrive.
+  preserving distinct models and variants. Android matches after checking the reply.
 - uncertainty = a short note of up to 300 characters about unclear information,
   extraction differences or missing details, or an empty string if none.
 Use plain single-line strings. No extra fields. Navigation aids are separate from
 the source evidence. Do not rewrite the text, edit the images or fabricate facts.
 
-Use the requested part filename if supplied. Return one ZIP containing ONLY reply.json at its root, UTF-8 JSON, at most 256 KiB,
+Return one ZIP containing ONLY reply.json at its root, UTF-8 JSON, at most 8 MiB,
 standard ZIP compression, no password, folders or other files. Do not return the
 original ZIP. Android will reconnect the original text and images on the same phone.

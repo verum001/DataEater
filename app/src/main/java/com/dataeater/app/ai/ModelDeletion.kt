@@ -7,8 +7,8 @@ import java.io.IOException
 object ModelDeletion {
     fun validate(file: File, directory: File) {
         if (file.absoluteFile.parentFile != directory.absoluteFile ||
-            file.canonicalFile.parentFile != directory.canonicalFile ||
-            !file.name.endsWith(ModelFiles.MODEL_EXTENSION) || !file.isFile
+            file.canonicalFile != File(directory.canonicalFile, file.name) ||
+            !(file.name.endsWith(ModelFiles.MODEL_EXTENSION) || file.name.endsWith(".gguf", ignoreCase = true)) || !file.isFile
         ) {
             throw IOException("The model file is missing or is outside the model folder.")
         }

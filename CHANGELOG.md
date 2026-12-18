@@ -1,3 +1,13 @@
+# 0.2.0.5 · Android Stable
+
+- **Download packs** opens the online catalogue directly. File sorter also has a separate offline install button.
+- **Optimise with LLM** prepares one review ZIP for an eligible manual. It selects likely drawings, captions, keys and neighbouring pages. You can include all eligible page images. Exported material is unencrypted. Check the receiving AI’s limits and review its descriptions.
+- **Improve with local AI** lets you choose an installed model to pick printed headings and captions offline.
+- **Model settings** includes confirmed deletion for GGUF and LiteRT-LM files. Deleting a shared file affects both apps.
+- **Experimental GGUF support** adds CPU inference for compatible single-file text models, including MoE models with expert caching when memory allows. Requires Android 10+ ARM64 with FP16, dot product and i8mm. Check the model checksum before trusting it. SafeTensors and split files need conversion. LiteRT-LM remains the standard option.
+
+Install **DataEater-0.2.0.5.apk** for Android. Models and manuals are separate downloads. Existing packs remain usable. Use this version for larger illustrated packs. Linux builds are unchanged.
+
 # 0.2.0.4 · Android Stable
 
 ## Sharper diagrams, stored in the database

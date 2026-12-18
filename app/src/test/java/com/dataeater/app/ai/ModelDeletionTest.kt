@@ -15,6 +15,19 @@ class ModelDeletionTest {
     }
 
     @Test
+    fun ggufDeletionChecksFolderAndRejectsAliases() = inFolder { folder ->
+        val other = File(folder, "other").apply { mkdir() }
+        val model = File(folder, "sample.GGUF").apply { writeText("test") }
+        val alias = File(folder, "alias.gguf")
+        Files.createSymbolicLink(alias.toPath(), model.toPath())
+        assertThrows(IOException::class.java) { ModelDeletion.delete(model, other) }
+        assertThrows(IOException::class.java) { ModelDeletion.delete(alias, folder) }
+        assertTrue(model.exists())
+        ModelDeletion.delete(model, folder)
+        assertFalse(model.exists())
+    }
+
+    @Test
     fun deletesOnlyTheChosenModel() = inFolder { folder ->
         val chosen = File(folder, "chosen.litertlm").apply { writeText("test") }
         val other = File(folder, "other.litertlm").apply { writeText("keep") }

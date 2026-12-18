@@ -87,6 +87,9 @@ import com.dataeater.app.ai.DatabaseStrictness
 import com.dataeater.app.ui.OnlineModelPicker
 import com.dataeater.app.ai.AnswerMode
 import com.dataeater.app.ai.DeviceMemory
+import com.dataeater.app.ai.LocalEngineFactory
+import com.dataeater.app.ai.StreamedMoeAiEngine
+import com.dataeater.app.ai.backendLabel
 import com.dataeater.app.ai.LiteRtAiEngine
 import com.dataeater.app.ai.LocalAiEngine
 import com.dataeater.app.ai.ModelDeletion
@@ -656,7 +659,7 @@ fun DataEaterScreen(
                 "PERF model=${engine?.modelName} load=${loadSeconds ?: -1.0}s " +
                     "answer=$answerSeconds s appPss=$memoryMegabytes MB " +
                     "database=${session?.useDatabase} " +
-                    "backend=${(engine as? LiteRtAiEngine)?.backendInUse}",
+                    "backend=${engine?.backendLabel()}",
             )
             isGenerating = false
             isBusy = false
@@ -1143,7 +1146,8 @@ fun DataEaterScreen(
         }
     }
 
-    fun loadModel(chosen: ModelFiles.ModelFile) {
+    var ggufReview by remember { mutableStateOf<Pair<ModelFiles.ModelFile, String>?>(null) }
+    fun loadModel(chosen: ModelFiles.ModelFile, approvedDigest: String? = null) {
         if (isBusy || actionBusy || isDatabaseBusy) return
         coroutineScope.launch {
             isBusy = true
@@ -1151,18 +1155,21 @@ fun DataEaterScreen(
             try {
                 engine?.close()
                 engine = null
-                val newEngine = LiteRtAiEngine(chosen.file, context.cacheDir, preferGpu)
+                val newEngine = LocalEngineFactory.createReviewed(context, chosen.file, preferGpu, approvedDigest)
                 val loadStart = System.currentTimeMillis()
                 com.dataeater.app.ai.ModelLoading.load(newEngine)
                 engine = newEngine
                 loadSeconds = (System.currentTimeMillis() - loadStart) / 1000.0
                 memoryMegabytes = readMemoryMegabytes()
-                aiStatus = "Model ready, using ${newEngine.backendInUse}."
+                aiStatus = "Model ready, using ${newEngine.backendLabel()}."
 
                 // The session remembers which model its answers came from.
                 sessions.updateSettings(modelName = newEngine.modelName)?.let { session = it }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
+            } catch (review: com.dataeater.app.ai.GgufReviewRequired) {
+                ggufReview = chosen to review.digest
+                aiStatus = "GGUF awaiting verification."
             } catch (problem: Exception) {
                 aiStatus = "Could not load the model: ${problem.message}"
             } finally {
@@ -1170,12 +1177,35 @@ fun DataEaterScreen(
             }
         }
     }
+    ggufReview?.let { (chosen, digest) ->
+        fun cancelReview() { ggufReview = null; aiStatus = "GGUF load cancelled." }
+        AlertDialog(
+            onDismissRequest = ::cancelReview,
+            title = { Text("Trust this GGUF?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(chosen.file.name)
+                    Text("Only load files from a trusted source. Check this SHA-256 against the publisher’s checksum. This app will remember this exact file after a successful load.")
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(digest, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                ggufReview = null
+                loadModel(chosen, digest)
+            }) { Text("Trust and load") } },
+            dismissButton = { TextButton(onClick = ::cancelReview) { Text("Cancel") } }
+        )
+    }
+
 
     suspend fun ensurePackLocalModel(): LiteRtAiEngine? {
         (engine as? LiteRtAiEngine)?.let { return it }
         if (isBusy || isDatabaseBusy || isGenerating) return null
         val wanted = session?.modelName ?: return null
         val chosen = models.firstOrNull { it.displayName == wanted } ?: return null
+        require(!StreamedMoeAiEngine.isModel(chosen.file)) { "File tools currently need a LiteRT model. Select one in Model settings." }
         isBusy = true
         val next = LiteRtAiEngine(chosen.file, context.cacheDir, preferGpu)
         try {
@@ -1403,7 +1433,7 @@ fun DataEaterScreen(
         if (typed.isEmpty()) return
 
         val baseContext = if (session?.useDatabase != false) database?.let { "${it.fileName}:${it.manifest.databaseId}" + (it.contentSha256?.let { hash -> ":$hash" } ?: "") } else "general"
-        val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && (active is LiteRtAiEngine) && session?.useDatabase != false }
+        val moduleGuidance = activeModule?.takeIf { it.database == database?.fileName && (active is LiteRtAiEngine || active is StreamedMoeAiEngine) && session?.useDatabase != false }
         val scopedContext = replyBehavior.memoryContext((baseContext ?: "general") + (moduleGuidance?.let { ":module:${it.fingerprint}" } ?: ""))
         val memoryContext = if (active is OpenRouterAiEngine) "online:$scopedContext" else scopedContext
         val requestBehavior = replyBehavior
@@ -1417,10 +1447,10 @@ fun DataEaterScreen(
             databaseName = requestDatabaseName,
             contextKey = memoryContext,
             inputBudget = budget,
-            textCost = if (active is LiteRtAiEngine) { value -> value.toByteArray(Charsets.UTF_8).size } else { value -> value.length },
-            instructionReserve = if (active is LiteRtAiEngine) requestBehavior.instruction(if (useDatabase) AnswerMode.DATABASE else AnswerMode.GENERAL_KNOWLEDGE).toByteArray(Charsets.UTF_8).size + 128 + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it).toByteArray(Charsets.UTF_8).size } ?: 0) else 700,
+            textCost = if (active is LiteRtAiEngine || active is StreamedMoeAiEngine) { value -> value.toByteArray(Charsets.UTF_8).size } else { value -> value.length },
+            instructionReserve = if (active is LiteRtAiEngine || active is StreamedMoeAiEngine) requestBehavior.instruction(if (useDatabase) AnswerMode.DATABASE else AnswerMode.GENERAL_KNOWLEDGE).toByteArray(Charsets.UTF_8).size + 128 + (moduleGuidance?.let { com.dataeater.app.modules.Modules.guidance(it).toByteArray(Charsets.UTF_8).size } ?: 0) else 700,
         ).decide(typed, requestHistory, useDatabase, active != null)
-        val replan: ((Int) -> BoundedGeneration.Request)? = if (active is LiteRtAiEngine) { budget ->
+        val replan: ((Int) -> BoundedGeneration.Request)? = if (active is LiteRtAiEngine || active is StreamedMoeAiEngine) { budget ->
             BoundedGeneration.request(decideWithin(budget)).let { it.copy(prompt = it.prompt + (moduleGuidance?.let { m -> com.dataeater.app.modules.Modules.guidance(m) } ?: "")) }
         } else null
 
@@ -1693,7 +1723,7 @@ fun DataEaterScreen(
                 loadSeconds = loadSeconds,
                 answerSeconds = answerSeconds,
                 memoryMegabytes = memoryMegabytes,
-                backendInUse = if (engine is OpenRouterAiEngine) "Online" else (engine as? LiteRtAiEngine)?.backendInUse,
+                backendInUse = if (engine is OpenRouterAiEngine) "Online" else engine?.backendLabel(),
                 replyBehavior = replyBehavior,
                 onReplyBehaviorChange = { chosen -> replyBehavior = chosen; behaviorStore.write(chosen) },
                 openRouter = routerSettings,

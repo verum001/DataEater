@@ -16,36 +16,48 @@ import java.util.zip.ZipFile
 object IllustratedPreparation {
     const val RECIPE_LIMIT = 16L * 1024 * 1024
     fun build(input: File, output: File): String {
-        require(input.isFile && input.length() <= DatabaseLimits.MAX_PACKAGE_BYTES) { "Preparation ZIP is missing or too large." }
+        require(input.isFile && input.length() <= IllustratedPacks.ARCHIVE_LIMIT) { "Preparation ZIP is missing or too large." }
         require(output.extension == "dataeater" && !output.exists() && input.canonicalFile != output.canonicalFile) { "Choose a new .dataeater output." }
-        val data = linkedMapOf<String, ByteArray>(); var total = 0L
-        ZipFile(input).use { zip ->
-            val names = mutableSetOf<String>(); val entries = zip.entries()
+        return ZipFile(input).use { zip ->
+            require(zip.size() in 3..DatabaseLimits.MAX_ENTRIES) { "Invalid preparation entry count." }
+            val names = linkedSetOf<String>()
+            val entries = zip.entries()
+            var expanded = 0L
             while (entries.hasMoreElements()) {
-                BuilderCore.checkpoint(); val entry = entries.nextElement()
-                require(names.size < 130 && names.add(entry.name) && !entry.isDirectory && entry.method in listOf(0, 8)) { "Invalid preparation ZIP entries." }
+                BuilderCore.checkpoint()
+                val entry = entries.nextElement()
+                require(names.add(entry.name) && !entry.isDirectory && entry.method in listOf(0, 8)) { "Invalid preparation ZIP entries." }
                 require(if (names.size == 1) entry.name == "preparation.json" else entry.name == "recipe.json" || SourceDiagram.ASSET.matches(entry.name)) { "Unexpected preparation entry." }
                 val limit = when (entry.name) {
                     "preparation.json" -> IllustratedPacks.INDEX_LIMIT
                     "recipe.json" -> RECIPE_LIMIT
                     else -> IllustratedPacks.IMAGE_LIMIT
                 }
-                val bytes = zip.getInputStream(entry).use { BuilderCore.bounded(it, minOf(limit, DatabaseLimits.MAX_SCAN_BYTES - total)) }
-                total += bytes.size; data[entry.name] = bytes
+                require(entry.size in 1..limit) { "Invalid preparation member size." }
+                expanded += entry.size
+                require(expanded <= IllustratedPacks.scanBudget(input.length())) { "Excessive ZIP expansion." }
             }
+            fun read(name: String): ByteArray {
+                val entry = requireNotNull(zip.getEntry(name))
+                return zip.getInputStream(entry).use { BuilderCore.bounded(it, entry.size) }
+            }
+            fun json(bytes: ByteArray): JSONObject {
+                val text = DatabaseReader.decodeText(bytes)
+                JsonSafety.check(text, JsonSafety.ILLUSTRATED_STRUCTURE)
+                return JSONObject(text)
+            }
+            val header = json(read("preparation.json"))
+            require(header.opt("format") == "dataeater-illustrated-preparation" && header.opt("version") == 1) { "Choose a checked illustrated preparation ZIP." }
+            val fingerprints = header.getJSONObject("files")
+            names.remove("preparation.json")
+            require(fingerprints.keys().asSequence().toSet() == names && names.remove("recipe.json")) { "Incomplete preparation ZIP." }
+            val recipe = json(read("recipe.json").also { DatabaseIntegrity.verifyMember(fingerprints, "recipe.json", it) })
+            compile(recipe, output, names, fingerprints, ::read)
         }
-        fun json(bytes: ByteArray): JSONObject { val text = DatabaseReader.decodeText(bytes); JsonSafety.check(text); return JSONObject(text) }
-        val headerBytes = data.remove("preparation.json") ?: error("Missing preparation header.")
-        val headerText = DatabaseReader.decodeText(headerBytes); val header = json(headerBytes)
-        require(header.opt("format") == "dataeater-illustrated-preparation" && header.opt("version") == 1) { "Choose a checked illustrated preparation ZIP." }
-        val fingerprints = header.getJSONObject("files")
-        require(fingerprints.keys().asSequence().toSet() == data.keys && "recipe.json" in data) { "Incomplete preparation ZIP." }
-        for ((name, bytes) in data) {
-            DatabaseIntegrity.verify(headerText, name, bytes)
-            val size = fingerprints.getJSONObject(name).opt("bytes")
-            require((size is Int || size is Long) && (size as Number).toLong() == bytes.size.toLong()) { "Incorrect preparation member size." }
-        }
-        val recipe = json(data.remove("recipe.json") ?: error("Missing recipe."))
+    }
+
+    private fun compile(recipe: JSONObject, output: File, images: Set<String>,
+                        fingerprints: JSONObject, read: (String) -> ByteArray): String {
         require(recipe.opt("format") == "dataeater-illustrated-recipe" && recipe.opt("version") == 1) { "Unsupported illustrated recipe." }
         fun fields(obj: JSONObject, allowed: Set<String>) {
             require(obj.keys().asSequence().all { it in allowed }) { "Unsupported recipe fields. Do not include key records or local paths." }
@@ -63,7 +75,7 @@ object IllustratedPreparation {
             for (i in 0 until records.length()) fields(records.getJSONObject(i), allowed)
         } }
         val assets = recipe.getJSONObject("assets")
-        require(assets.keys().asSequence().toSet() == data.keys && data.keys.all { assets.opt(it) == it }) { "Use safe relative media paths." }
+        require(assets.keys().asSequence().toSet() == images && images.all { assets.opt(it) == it }) { "Use safe relative media paths." }
         val manifest = JSONObject(recipe.getJSONObject("manifest").toString())
         require(manifest.optString("encryption", "none") == "none") { "Illustrated encryption is not supported. No database was created." }
         val sources = recipe.getJSONArray("sources"); val chunks = recipe.getJSONArray("chunks")
@@ -73,14 +85,17 @@ object IllustratedPreparation {
             "figures.json" to JSONObject().put("version", 1).put("figures", recipe.getJSONArray("figures")).toString().toByteArray(),
         )
         if (recipe.has("pages")) compiled["pages.json"] = JSONObject().put("version", 1).put("pages", recipe.getJSONArray("pages")).toString().toByteArray()
-        compiled.putAll(data)
         val files = JSONObject()
         compiled.forEach { (name, bytes) -> files.put(name, JSONObject().put("bytes", bytes.size).put("sha256", "sha256:" + BuilderCore.sha(bytes))) }
+        for (name in images) {
+            val item = fingerprints.getJSONObject(name)
+            files.put(name, JSONObject().put("bytes", item.get("bytes")).put("sha256", item.get("sha256")))
+        }
         manifest.put("format", "dataeater").put("format_version", 2).put("encryption", "none")
             .put("counts", JSONObject().put("documents", sources.length()).put("chunks", chunks.length())).put("files", files)
         val stage = File.createTempFile(".illustrated-", ".dataeater", output.parentFile)
         try {
-            BuilderCore.writeZip(stage, linkedMapOf("manifest.json" to manifest.toString().toByteArray()).apply { putAll(compiled) })
+            MediaArchive.write(stage, linkedMapOf("manifest.json" to manifest.toString().toByteArray()).apply { putAll(compiled) }, images, files, read)
             val checked = DatabaseReader.openFile(stage); BuilderCore.checkpoint()
             require(!output.exists()) { "The destination already exists." }
             Files.move(stage.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)

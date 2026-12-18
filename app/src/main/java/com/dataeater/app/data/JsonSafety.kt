@@ -4,7 +4,10 @@ import org.json.JSONTokener
 
 /** Bound parser recursion/allocation and reject duplicate (including escaped) field names. */
 object JsonSafety {
-    fun check(text: String) {
+    // Illustrated indexes contain a record and several arrays per page. Their byte caps
+    // are enforced separately. Preserve the tighter default for ordinary JSON.
+    const val ILLUSTRATED_STRUCTURE = 600_000
+    fun check(text: String, maxStructure: Int = 100_000) {
         val frames = mutableListOf<MutableSet<String>?>()
         var quoted = false; var escaped = false; var start = 0; var structure = 0; var roots = 0
         for (i in text.indices) {
@@ -33,7 +36,7 @@ object JsonSafety {
                 '}', ']' -> { if (frames.isEmpty()) throw DatabaseReader.DataEaterException("Invalid JSON structure."); frames.removeAt(frames.lastIndex); structure++ }
                 ',', ':' -> structure++
             }
-            if (structure > 100000) throw DatabaseReader.DataEaterException("The JSON structure is too complex.")
+            if (structure > maxStructure) throw DatabaseReader.DataEaterException("The JSON structure is too complex.")
         }
         if (quoted || frames.isNotEmpty() || roots != 1) throw DatabaseReader.DataEaterException("Invalid JSON structure.")
     }

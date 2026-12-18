@@ -80,11 +80,12 @@ class BuilderFiles(private val context: Context) {
     }
     fun supported(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("pdf", "txt", "md", "markdown")
     fun copy(uri: Uri, target: File, limit: Long = 256L * 1024 * 1024) {
+        val free = target.absoluteFile.parentFile!!.usableSpace - 16L * 1024 * 1024
         try {
             context.contentResolver.openInputStream(uri)?.use { input -> target.outputStream().use { output ->
                 val buffer = ByteArray(65536); var total = 0L
                 while (true) { BuilderCore.checkpoint(); val n = input.read(buffer); if (n < 0) break
-                    total += n; require(total <= limit) { "This document is too large to process on the phone. Use a smaller file." }; output.write(buffer, 0, n) }
+                    total += n; require(total <= free) { "Not enough free space to copy the file." }; require(total <= limit) { "This document is too large to process on the phone. Use a smaller file." }; output.write(buffer, 0, n) }
             } } ?: error("The selected file could not be read. Choose it again.")
         } catch (error: SecurityException) {
             target.delete()

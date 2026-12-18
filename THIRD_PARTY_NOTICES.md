@@ -39,3 +39,11 @@ codecs are not shipped by this module.
 Bundled English and Russian OCR data comes from the official `tessdata_fast`
 repository under Apache-2.0. Its licence, revision and SHA-256 hashes are in
 `app/src/main/assets/ocr/`. No Google Play Services or proprietary OCR SDK is used.
+
+Optional Android MoE engine: BigMoeOnEdge 0.55.1 (Apache-2.0), pinned commit
+9b83ce5292193826a297b137800f24e9e0ef90f6; its llama.cpp fork (MIT), pinned commit
+283b96c36d1c9fef870070b697fc6af630e09aca. The source-built CPU bridge is in
+native-moe; licence copies are included under app/src/main/assets/moe-licenses.
+GGUF weights are separate downloads and are not included in the app. The initial
+reviewed Qwen4 quantization retains its upstream model licence (Apache-2.0).
+See native-moe/README.md for the exact artifact and experimental limitations.

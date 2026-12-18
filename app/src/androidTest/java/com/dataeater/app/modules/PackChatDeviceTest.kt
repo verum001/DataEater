@@ -29,9 +29,11 @@ class PackChatDeviceTest {
         launch()
         compose.onNodeWithContentDescription("Choose pack").performClick()
         compose.onNodeWithText("Manage packs").performClick()
-        compose.onNodeWithText("Download pack").performClick()
-        compose.onNode(hasText("File sorter") and hasClickAction()).performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("File sorter is ready.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Download packs").performClick()
+        compose.onNodeWithText("Browse online catalogue").assertDoesNotExist()
+        compose.onNodeWithText("Done").performClick()
+        compose.onNodeWithText("Install File sorter offline").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("File sorter installed.", substring = true).fetchSemanticsNodes().isNotEmpty() }
         val store = ModuleStore(File(context.filesDir, "modules"))
         val installed = store.all().first { it.name == "File sorter" && it.ui != null }
         assertTrue(File(context.filesDir, "modules/${installed.fingerprint}.dataeater").isFile)
